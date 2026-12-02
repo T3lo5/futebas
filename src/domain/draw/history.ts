@@ -8,48 +8,35 @@ export function makePairKey(a: string, b: string): PairKey {
 
 export type HistoryLookup = {
   get: (a: string, b: string) => DrawHistoryPair | undefined;
+  getPairPenalty: (a: string, b: string) => number;
 };
+
+const RECENCY_WEIGHT = 1.5;
+const BASE_WEIGHT = 1.0;
+
+function penaltyFor(pair: DrawHistoryPair | undefined): number {
+  if (!pair) return 0;
+  const base = pair.gamesTogether * BASE_WEIGHT;
+  const recency = pair.lastPlayedRoundIndex <= 1 ? RECENCY_WEIGHT : pair.lastPlayedRoundIndex <= 3 ? 0.75 : 0.25;
+  const raw = base * (1 + recency);
+  return raw;
+}
 
 export function buildHistoryLookup(pairs: DrawHistoryPair[]): HistoryLookup {
   const map = new Map<PairKey, DrawHistoryPair>();
   for (const pair of pairs) {
-    const key = makePairKey(pair.playerAId, pair.playerBId);
-    // If duplicate keys exist, keep the one with more information (higher opportunities).
+    const key = makePairKey(pair.playerA, pair.playerB);
     const existing = map.get(key);
-    if (!existing || pair.opportunitiesTogether > existing.opportunitiesTogether) {
+    if (!existing || pair.gamesTogether > existing.gamesTogether) {
       map.set(key, pair);
     }
   }
   return {
-    get: (a: string, b: string) => map.get(makePairKey(a, b)),
+    get: (a, b) => map.get(makePairKey(a, b)),
+    getPairPenalty: (a, b) => penaltyFor(map.get(makePairKey(a, b))),
   };
 }
 
-/**
- * Penalty for placing two players on the same team given their history.
- *
- * - If no history pair exists, penalty is 0.
- * - timesTogether contributes as a base repetition signal.
- * - timesTogetherRecent is weighted more heavily to prioritize recency.
- * - Normalized by opportunitiesTogether when > 0 so pairs that were rarely
- *   eligible together are not over-penalized compared to frequent pairs.
- */
-export const HISTORY_RECENCY_WEIGHT = 1.5;
-export const HISTORY_BASE_WEIGHT = 1.0;
-
 export function pairRepetitionPenalty(a: string, b: string, history: HistoryLookup): number {
-  const pair = history.get(a, b);
-  if (!pair) return 0;
-
-  const base = pair.timesTogether * HISTORY_BASE_WEIGHT;
-  const recent = pair.timesTogetherRecent * HISTORY_RECENCY_WEIGHT;
-  const raw = base + recent;
-
-  if (raw <= 0) return 0;
-  if (pair.opportunitiesTogether > 0) {
-    return raw / pair.opportunitiesTogether;
-  }
-  // Missing/zero opportunities: degrade safely by using a dampened raw value.
-  // We cap the denominator at 1 to avoid inflation while still reflecting repetition.
-  return raw / Math.max(1, pair.timesTogether);
+  return history.getPairPenalty(a, b);
 }

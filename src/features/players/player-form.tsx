@@ -15,6 +15,7 @@ type PlayerFormProps = {
   onCancel: () => void;
   isSubmitting: boolean;
   submitError?: string | null;
+  submitLabel?: string;
 };
 
 const defaultValues: PlayerInputSchema = {
@@ -47,6 +48,7 @@ export function PlayerForm({
   onCancel,
   isSubmitting,
   submitError,
+  submitLabel,
 }: PlayerFormProps) {
   const {
     register,
@@ -229,7 +231,7 @@ export function PlayerForm({
           disabled={isSubmitting}
           className="rounded-lg bg-brand px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-strong disabled:opacity-60"
         >
-          {isSubmitting ? "Salvando..." : initialPlayer ? "Salvar alterações" : "Cadastrar jogador"}
+          {isSubmitting ? "Salvando..." : submitLabel ?? (initialPlayer ? "Salvar alterações" : "Cadastrar jogador")}
         </button>
       </div>
     </form>

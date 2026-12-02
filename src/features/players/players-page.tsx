@@ -1,12 +1,20 @@
 import { useMemo, useState } from "react";
+import { Dialog } from "@/components/shared/dialog";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/page-state";
-import { PLAYER_POSITIONS, PLAYER_POSITION_LABELS, type Player } from "@/domain/players/types";
+import { PLAYER_POSITION_LABELS, type Player } from "@/domain/players/types";
 import { cn } from "@/lib/utils/cn";
 import type { PlayerInputSchema } from "@/domain/players/validation";
 import { PlayerForm } from "./player-form";
 import { useCreatePlayer, usePlayers, useSetPlayerActive, useUpdatePlayer } from "./use-players";
 
-type StatusFilter = "all" | "active" | "inactive";
+const FILTERS = ["all", "active", "inactive"] as const;
+type Filter = (typeof FILTERS)[number];
+
+const FILTER_LABELS: Record<Filter, string> = {
+  all: "Todos",
+  active: "Ativos",
+  inactive: "Inativos",
+};
 
 export function PlayersPage() {
   const { data: players, isLoading, isError, error, refetch } = usePlayers();
@@ -14,175 +22,144 @@ export function PlayersPage() {
   const updatePlayer = useUpdatePlayer();
   const setPlayerActive = useSetPlayerActive();
 
+  const [filter, setFilter] = useState<Filter>("active");
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("active");
-  const [positionFilter, setPositionFilter] = useState<string>("all");
-  const [goalkeeperOnly, setGoalkeeperOnly] = useState(false);
-  const [editing, setEditing] = useState<Player | null | "new">(null);
+  const [editing, setEditing] = useState<Player | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return (players ?? []).filter((p) => {
-      if (statusFilter === "active" && !p.isActive) return false;
-      if (statusFilter === "inactive" && p.isActive) return false;
-      if (
-        positionFilter !== "all" &&
-        p.primaryPosition !== positionFilter &&
-        !p.secondaryPositions.includes(positionFilter as Player["primaryPosition"])
-      )
-        return false;
-      if (goalkeeperOnly && !p.isGoalkeeper) return false;
-      if (q) {
-        const hay = `${p.name} ${p.nickname ?? ""}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
+      if (filter === "active" && !p.isActive) return false;
+      if (filter === "inactive" && p.isActive) return false;
+      if (!q) return true;
+      const hay = `${p.name} ${p.nickname ?? ""}`.toLowerCase();
+      return hay.includes(q);
     });
-  }, [players, search, statusFilter, positionFilter, goalkeeperOnly]);
+  }, [players, filter, search]);
+
+  const openCreate = () => {
+    setEditing(null);
+    setSubmitError(null);
+    setFormOpen(true);
+  };
+
+  const openEdit = (player: Player) => {
+    setEditing(player);
+    setSubmitError(null);
+    setFormOpen(true);
+  };
 
   const handleCreate = async (values: PlayerInputSchema) => {
     setSubmitError(null);
     try {
       await createPlayer.mutateAsync(values);
-      setEditing(null);
-    } catch (e) {
-      setSubmitError(e instanceof Error ? e.message : "Erro ao cadastrar jogador.");
+      setFormOpen(false);
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : "Erro ao cadastrar jogador.");
     }
   };
 
   const handleUpdate = async (values: PlayerInputSchema) => {
-    if (!editing || editing === "new") return;
+    if (!editing) return;
     setSubmitError(null);
     try {
       await updatePlayer.mutateAsync({ id: editing.id, input: values });
       setEditing(null);
-    } catch (e) {
-      setSubmitError(e instanceof Error ? e.message : "Erro ao salvar jogador.");
+      setFormOpen(false);
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : "Erro ao atualizar jogador.");
     }
   };
 
   const handleToggleActive = async (player: Player) => {
-    const next = !player.isActive;
-    const ok = window.confirm(
-      next
-        ? `Reativar ${player.name}?`
-        : `Inativar ${player.name}? Jogadores inativos não entram em novas rodadas.`,
-    );
-    if (!ok) return;
+    setSubmitError(null);
     try {
-      await setPlayerActive.mutateAsync({ id: player.id, isActive: next });
-    } catch (e) {
-      window.alert(e instanceof Error ? e.message : "Erro ao atualizar status.");
+      await setPlayerActive.mutateAsync({ id: player.id, isActive: !player.isActive });
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : "Erro ao alterar status.");
     }
   };
 
+  const activeMutation = editing ? updatePlayer : createPlayer;
+
   return (
-    <section className="space-y-4">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Jogadores</h1>
-          <p className="text-sm text-muted">Cadastro, posições, nível e status.</p>
+    <section className="space-y-6">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand">Cadastro</p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight">Jogadores</h1>
+          <p className="text-sm text-muted">Cadastro e gestão do elenco. Notas ficam visíveis só para admin.</p>
         </div>
         <button
           type="button"
-          onClick={() => {
-            setSubmitError(null);
-            setEditing("new");
-          }}
-          className="rounded-lg bg-brand px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-strong"
+          onClick={openCreate}
+          className="rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:opacity-95 focus-ring"
         >
-          Novo jogador
+          + Novo jogador
         </button>
       </header>
 
-      {editing ? (
-        <div className="rounded-xl border bg-surface p-4 sm:p-6">
-          <h2 className="mb-4 text-lg font-semibold">
-            {editing === "new" ? "Cadastrar jogador" : `Editar ${editing.name}`}
-          </h2>
-          <PlayerForm
-            initialPlayer={editing === "new" ? null : editing}
-            onSubmit={editing === "new" ? handleCreate : handleUpdate}
-            onCancel={() => {
-              setEditing(null);
-              setSubmitError(null);
-            }}
-            isSubmitting={createPlayer.isPending || updatePlayer.isPending}
-            submitError={submitError}
-          />
+      {submitError ? (
+        <div className="rounded-xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">
+          {submitError}
         </div>
       ) : null}
 
-      <div className="grid gap-3 rounded-xl border bg-surface p-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="space-y-1.5 lg:col-span-2">
-          <label className="text-sm font-medium" htmlFor="search">
-            Buscar
-          </label>
+      <Dialog
+        open={formOpen}
+        onClose={() => { setFormOpen(false); setEditing(null); setSubmitError(null); }}
+        title={editing ? `Editar ${editing.name}` : "Novo jogador"}
+        description={editing ? "Atualize os dados do jogador." : "Preencha os dados do novo jogador."}
+        maxWidth="lg"
+      >
+        <PlayerForm
+          key={editing?.id ?? "new"}
+          initialPlayer={editing ?? null}
+          onSubmit={editing ? handleUpdate : handleCreate}
+          onCancel={() => { setFormOpen(false); setEditing(null); setSubmitError(null); }}
+          submitLabel={editing ? "Salvar alterações" : "Cadastrar jogador"}
+          isSubmitting={activeMutation.isPending}
+        />
+      </Dialog>
+
+      <div className="flex flex-col gap-3 rounded-2xl border bg-surface p-4 sm:flex-row sm:items-end sm:justify-between">
+        <label className="block flex-1 space-y-1">
+          <span className="text-sm font-medium">Buscar</span>
           <input
-            id="search"
+            type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Nome ou apelido"
-            className="w-full rounded-lg border bg-background px-3 py-2.5 text-sm"
+            placeholder="Nome ou apelido…"
+            className="block w-full rounded-lg border bg-background px-3 py-2 text-sm focus-ring"
           />
-        </div>
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium" htmlFor="status">
-            Status
-          </label>
-          <select
-            id="status"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-            className="w-full rounded-lg border bg-background px-3 py-2.5 text-sm"
-          >
-            <option value="active">Ativos</option>
-            <option value="inactive">Inativos</option>
-            <option value="all">Todos</option>
-          </select>
-        </div>
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium" htmlFor="position">
-            Posição
-          </label>
-          <select
-            id="position"
-            value={positionFilter}
-            onChange={(e) => setPositionFilter(e.target.value)}
-            className="w-full rounded-lg border bg-background px-3 py-2.5 text-sm"
-          >
-            <option value="all">Todas</option>
-            {PLAYER_POSITIONS.map((pos) => (
-              <option key={pos} value={pos}>
-                {PLAYER_POSITION_LABELS[pos]}
-              </option>
-            ))}
-          </select>
-        </div>
-        <label className="inline-flex min-h-11 items-center gap-2 text-sm sm:col-span-2 lg:col-span-4">
-          <input
-            type="checkbox"
-            checked={goalkeeperOnly}
-            onChange={(e) => setGoalkeeperOnly(e.target.checked)}
-          />
-          Somente goleiros
         </label>
+        <div className="flex gap-1 rounded-xl border bg-background p-1">
+          {FILTERS.map((f) => (
+            <button
+              key={f}
+              type="button"
+              onClick={() => setFilter(f)}
+              className={cn(
+                "rounded-lg px-3 py-1.5 text-sm font-medium transition-colors focus-ring",
+                filter === f ? "bg-brand text-white" : "text-muted hover:text-foreground",
+              )}
+            >
+              {FILTER_LABELS[f]}
+            </button>
+          ))}
+        </div>
       </div>
 
-      {isLoading ? <LoadingState description="Carregando jogadores." /> : null}
+      {isLoading ? <LoadingState title="Carregando jogadores…" /> : null}
+
       {isError ? (
         <ErrorState
           title="Não foi possível carregar jogadores"
-          description={
-            error instanceof Error ? error.message : "Verifique sua conexão e tente novamente."
-          }
+          description={error instanceof Error ? error.message : "Verifique sua conexão e tente novamente."}
           action={
-            <button
-              type="button"
-              className="rounded-lg border px-4 py-2 text-sm"
-              onClick={() => void refetch()}
-            >
+            <button type="button" className="rounded-lg border px-4 py-2 text-sm" onClick={() => void refetch()}>
               Tentar novamente
             </button>
           }
@@ -192,71 +169,44 @@ export function PlayersPage() {
       {!isLoading && !isError && filtered.length === 0 ? (
         <EmptyState
           title="Nenhum jogador encontrado"
-          description={
-            players?.length
-              ? "Ajuste os filtros ou busca."
-              : "Cadastre o primeiro jogador para começar."
-          }
+          description={players?.length ? "Ajuste os filtros ou busca." : "Cadastre o primeiro jogador para começar."}
+          action={!players?.length ? <button type="button" onClick={openCreate} className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white">Cadastrar jogador</button> : undefined}
         />
       ) : null}
 
       {!isLoading && !isError && filtered.length > 0 ? (
-        <div className="grid gap-3">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {filtered.map((player) => (
-            <article key={player.id} className="rounded-xl border bg-surface p-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="font-semibold">{player.name}</h2>
-                    {player.nickname ? (
-                      <span className="text-sm text-muted">({player.nickname})</span>
-                    ) : null}
-                    {!player.isActive ? (
-                      <span className="rounded-full bg-muted/15 px-2 py-0.5 text-xs text-muted">
-                        Inativo
-                      </span>
-                    ) : null}
-                    {player.isGoalkeeper ? (
-                      <span className="rounded-full bg-brand/10 px-2 py-0.5 text-xs text-brand">
-                        Goleiro
-                      </span>
-                    ) : null}
-                  </div>
-                  <p className="text-sm text-muted">
-                    {PLAYER_POSITION_LABELS[player.primaryPosition]}
-                    {player.secondaryPositions.length > 0
-                      ? ` · Sec: ${player.secondaryPositions.map((p) => PLAYER_POSITION_LABELS[p]).join(", ")}`
-                      : ""}
-                  </p>
-                  <p className="text-sm">
-                    Nota: <span className="font-medium">{player.skillRating}/5</span>
-                  </p>
+            <article key={player.id} className="flex flex-col rounded-2xl border bg-surface p-4 shadow-sm">
+              <div className="flex-1 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-semibold">{player.name}</h2>
+                  {player.nickname ? <span className="text-sm text-muted">({player.nickname})</span> : null}
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSubmitError(null);
-                      setEditing(player);
-                      window.scrollTo({ top: 0, behavior: "smooth" });
-                    }}
-                    className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-background"
-                  >
-                    Editar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleToggleActive(player)}
-                    className={cn(
-                      "rounded-lg border px-3 py-2 text-sm font-medium",
-                      player.isActive
-                        ? "text-warning hover:bg-warning/5"
-                        : "text-success hover:bg-success/5",
-                    )}
-                  >
-                    {player.isActive ? "Inativar" : "Reativar"}
-                  </button>
+                <div className="flex flex-wrap gap-1.5">
+                  {!player.isActive ? <span className="rounded-full bg-muted/15 px-2 py-0.5 text-xs text-muted">Inativo</span> : null}
+                  {player.isGoalkeeper ? <span className="rounded-full bg-brand/10 px-2 py-0.5 text-xs font-medium text-brand">Goleiro</span> : null}
+                  <span className="rounded-full bg-background px-2 py-0.5 text-xs text-muted">{PLAYER_POSITION_LABELS[player.primaryPosition]}</span>
                 </div>
+                <p className="text-sm text-muted">
+                  {player.secondaryPositions.length > 0 ? `Sec: ${player.secondaryPositions.map((p) => PLAYER_POSITION_LABELS[p]).join(", ")}` : "Sem posição secundária"}
+                </p>
+                <p className="text-sm">Nota: <span className="font-semibold text-brand">{player.skillRating}/5</span></p>
+              </div>
+              <div className="mt-4 flex gap-2 border-t pt-3">
+                <button type="button" onClick={() => openEdit(player)} className="flex-1 rounded-lg border px-3 py-2 text-sm font-medium hover:bg-background focus-ring">
+                  Editar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleToggleActive(player)}
+                  className={cn(
+                    "flex-1 rounded-lg border px-3 py-2 text-sm font-medium focus-ring",
+                    player.isActive ? "text-warning hover:bg-warning/5" : "text-success hover:bg-success/5",
+                  )}
+                >
+                  {player.isActive ? "Inativar" : "Reativar"}
+                </button>
               </div>
             </article>
           ))}

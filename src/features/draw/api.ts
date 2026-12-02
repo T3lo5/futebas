@@ -71,7 +71,7 @@ export async function listDrawsForRound(roundId: string): Promise<StoredDraw[]> 
 export async function saveDrawResult(
   roundId: string,
   result: DrawResult,
-  params?: { teamCount: number; playersPerTeam: number; maxTeamSizeDifference: number },
+  params?: Record<string, unknown>,
 ): Promise<StoredDraw> {
   const supabase = getSupabaseClient();
 
@@ -91,11 +91,11 @@ export async function saveDrawResult(
       version: nextVersion,
       seed: result.seed,
       algorithm_version: result.algorithmVersion,
-      params: params ?? {
+      params: (params ?? {
         teamCount: result.metrics.teamMetrics.length,
         playersPerTeam: 0,
         maxTeamSizeDifference: 1,
-      },
+      }) as unknown as Database["public"]["Tables"]["round_draws"]["Insert"]["params"],
       metrics:
         result.metrics as unknown as Database["public"]["Tables"]["round_draws"]["Insert"]["metrics"],
       warnings:
@@ -169,6 +169,20 @@ export async function confirmDraw(roundId: string, drawId: string): Promise<void
     .eq("round_id", roundId);
   if (error) throw new Error(error.message);
 
+  // Fetch round team configs for names
+  const { data: roundRow, error: roundFetchErr } = await supabase
+    .from("rounds")
+    .select("team_configs")
+    .eq("id", roundId)
+    .single();
+  if (roundFetchErr) throw new Error(roundFetchErr.message);
+  const rawConfigs = Array.isArray(roundRow.team_configs) ? roundRow.team_configs : [];
+  const configName = (idx: number) => {
+    const c = rawConfigs[idx] as { name?: unknown } | undefined;
+    const name = typeof c?.name === "string" ? c.name.trim() : "";
+    return name || `Time ${idx + 1}`;
+  };
+
   // Replace materialized teams for the round
   const { error: delPlayersErr } = await supabase
     .from("team_players")
@@ -184,7 +198,7 @@ export async function confirmDraw(roundId: string, drawId: string): Promise<void
       round_id: roundId,
       draw_id: drawId,
       team_index: idx,
-      name: `Time ${idx + 1}`,
+      name: configName(idx),
     }));
     const { data: insertedTeams, error: teamInsErr } = await supabase
       .from("teams")
@@ -273,58 +287,14 @@ export async function getHistoryPairs(playerIds: string[]): Promise<DrawHistoryP
   drawOrder.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const drawIndex = new Map(drawOrder.map((d, i) => [d.drawId, i]));
   const totalDraws = drawOrder.length;
-  const recentWindow = Math.max(1, Math.min(5, totalDraws)); // last 5 official draws
 
   const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
   const pairs = new Map<string, DrawHistoryPair>();
-
-  // Count opportunities: rounds where both were confirmed in attendance - approximate by presence in any official draw?
-  // Better: count from attendance. For simplicity, use number of official draws where both appear in any team/reserve? No, reserves not in teams.
-  // Approximate: opportunities = number of official draws in which both playerIds were assigned (including reserve?) We'll count assignments in official draws.
   const pairTogether = new Map<string, number>();
-  const pairRecent = new Map<string, number>();
-  const pairOpportunities = new Map<string, number>();
-
-  // Refetch including reserves for opportunity counts.
-  const { data: allAsg, error: allErr } = await supabase
-    .from("round_draw_assignments")
-    .select("draw_id, player_id, round_draws!inner(is_official)")
-    .in("player_id", playerIds);
-  if (allErr) throw new Error(allErr.message);
-  const allRows = (allAsg ?? []) as unknown as Array<{
-    draw_id: string;
-    player_id: string;
-    round_draws: { is_official: boolean };
-  }>;
-  const drawPresence = new Map<string, Set<string>>();
-  for (const r of allRows) {
-    if (!r.round_draws.is_official) continue;
-    let set = drawPresence.get(r.draw_id);
-    if (!set) {
-      set = new Set();
-      drawPresence.set(r.draw_id, set);
-    }
-    set.add(r.player_id);
-  }
-
-  for (const set of drawPresence.values()) {
-    const arr = Array.from(set)
-      .filter((id) => playerIds.includes(id))
-      .sort();
-    for (let i = 0; i < arr.length; i++) {
-      for (let j = i + 1; j < arr.length; j++) {
-        const a = arr[i];
-        const b = arr[j];
-        if (!a || !b) continue;
-        const k = pairKey(a, b);
-        pairOpportunities.set(k, (pairOpportunities.get(k) ?? 0) + 1);
-      }
-    }
-  }
+  const pairLastDrawIdx = new Map<string, number>();
 
   for (const [drawId, teams] of drawTeams.entries()) {
     const idx = drawIndex.get(drawId) ?? 0;
-    const isRecent = idx >= totalDraws - recentWindow;
     for (const members of teams.values()) {
       const arr = Array.from(members)
         .filter((id) => playerIds.includes(id))
@@ -336,22 +306,21 @@ export async function getHistoryPairs(playerIds: string[]): Promise<DrawHistoryP
           if (!a || !b) continue;
           const k = pairKey(a, b);
           pairTogether.set(k, (pairTogether.get(k) ?? 0) + 1);
-          if (isRecent) pairRecent.set(k, (pairRecent.get(k) ?? 0) + 1);
+          pairLastDrawIdx.set(k, idx); // chronological; last wins
         }
       }
     }
   }
 
-  const keys = new Set([...pairTogether.keys(), ...pairOpportunities.keys()]);
-  for (const k of keys) {
+  for (const [k, gamesTogether] of pairTogether.entries()) {
     const [a, b] = k.split("|");
     if (!a || !b) continue;
+    const lastIdx = pairLastDrawIdx.get(k) ?? 0;
     pairs.set(k, {
-      playerAId: a,
-      playerBId: b,
-      timesTogether: pairTogether.get(k) ?? 0,
-      timesTogetherRecent: pairRecent.get(k) ?? 0,
-      opportunitiesTogether: pairOpportunities.get(k) ?? 0,
+      playerA: a,
+      playerB: b,
+      gamesTogether,
+      lastPlayedRoundIndex: Math.max(0, totalDraws - 1 - lastIdx),
     });
   }
 

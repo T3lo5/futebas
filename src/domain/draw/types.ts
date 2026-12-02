@@ -9,53 +9,61 @@ export type DrawPlayer = {
   isGoalkeeper: boolean;
 };
 
+export type DrawTeamConfigEntry = {
+  name: string;
+  targetSize: number;
+};
+
+export type DrawGoalkeeperMode = "line" | "rotate";
+
 export type DrawTeamConfig = {
-  teamCount: number;
-  playersPerTeam: number; // target size per team (before reserves handling)
-  maxTeamSizeDifference: number; // default 1
+  /** Config por equipe: nome e tamanho alvo. Fonte de verdade. */
+  teams: DrawTeamConfigEntry[];
+  maxTeamSizeDifference: number;
+  /** Quando há menos goleiros que times: "line" = jogador de linha vai ao gol; "rotate" = goleiros revezam entre times. */
+  goalkeeperMode?: DrawGoalkeeperMode;
+  /** @deprecated derivado de teams.length */
+  teamCount?: number;
+  /** @deprecated derivado de teams; mantido para leitura de draws antigos */
+  playersPerTeam?: number;
 };
 
 export type DrawHistoryPair = {
-  playerAId: string;
-  playerBId: string;
-  timesTogether: number;
-  timesTogetherRecent: number; // weighted recent window
-  opportunitiesTogether: number; // rounds where both were present/eligible
-  lastTogetherRoundIndex?: number | null;
+  playerA: string; // playerId
+  playerB: string; // playerId
+  gamesTogether: number; // in recent window
+  lastPlayedRoundIndex: number; // 0 = most recent
 };
 
 export type DrawInput = {
   roundId: string;
+  seed: string;
   players: DrawPlayer[];
   config: DrawTeamConfig;
+  lockedAssignments?: DrawAssignment[];
   historyPairs: DrawHistoryPair[];
-  seed: string;
-  algorithmVersion: string;
   maxIterations?: number;
-  lockedAssignments?: Array<{ playerId: string; teamIndex: number }>; // teamIndex 0-based
+  algorithmVersion?: string;
 };
 
-export type DrawWarningCode =
-  | "insufficient_goalkeepers"
-  | "position_imbalance"
-  | "skill_imbalance"
-  | "odd_players"
-  | "history_conflict"
-  | "locked_conflict";
-
-export type DrawWarning = {
-  code: DrawWarningCode;
-  message: string;
+export type DrawAssignment = {
+  playerId: string;
+  teamIndex: number; // 0-based, -1 for reserve
+  isReserve: boolean;
 };
 
 export type DrawTeamMetrics = {
   teamIndex: number;
-  playerIds: string[];
-  size: number;
+  name: string;
   skillTotal: number;
   skillAverage: number;
+  /** @deprecated alias for skillTotal */
+  skillSum?: number;
+  /** @deprecated alias for skillAverage */
+  avgSkill?: number;
+  size: number;
+  positionCount: Record<PlayerPosition, number>;
   goalkeeperCount: number;
-  positionCounts: Record<PlayerPosition, number>;
 };
 
 export type DrawMetrics = {
@@ -64,13 +72,29 @@ export type DrawMetrics = {
   positionImbalance: number;
   goalkeeperPenalty: number;
   repetitionPenalty: number;
+  teams: DrawTeamMetrics[];
+  /** @deprecated alias for teams */
   teamMetrics: DrawTeamMetrics[];
 };
 
-export type DrawAssignment = {
-  playerId: string;
-  teamIndex: number; // 0-based, -1 for reserve
-  isReserve: boolean;
+export type DrawWarningCode =
+  | "insufficient_goalkeepers"
+  | "unbalanced_positions"
+  | "skill_variance_high"
+  | "repetition_unavoidable"
+  | "reserves_unavoidable"
+  | "locked_conflict"
+  | "team_size_imbalance"
+  | "team_undercapacity"
+  | "missing_goalkeeper"
+  | "goalkeeper_surplus"
+  | "history_conflict"
+  | "odd_players"
+  | "position_unavailable";
+
+export type DrawWarning = {
+  code: DrawWarningCode;
+  message: string;
 };
 
 export type DrawResult = {

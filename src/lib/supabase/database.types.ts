@@ -516,6 +516,8 @@ export type Database = {
           players_per_team: number;
           round_date: string;
           status: Database["public"]["Enums"]["round_status"];
+          team_configs: Json;
+          goalkeeper_mode: Database["public"]["Enums"]["goalkeeper_mode"];
           team_count: number;
           updated_at: string;
         };
@@ -526,6 +528,8 @@ export type Database = {
           players_per_team?: number;
           round_date: string;
           status?: Database["public"]["Enums"]["round_status"];
+          team_configs?: Json;
+          goalkeeper_mode?: Database["public"]["Enums"]["goalkeeper_mode"];
           team_count?: number;
           updated_at?: string;
         };
@@ -536,6 +540,8 @@ export type Database = {
           players_per_team?: number;
           round_date?: string;
           status?: Database["public"]["Enums"]["round_status"];
+          team_configs?: Json;
+          goalkeeper_mode?: Database["public"]["Enums"]["goalkeeper_mode"];
           team_count?: number;
           updated_at?: string;
         };
@@ -698,6 +704,7 @@ export type Database = {
       payment_method: "pix" | "cash" | "transfer" | "card" | "other";
       player_position: "goleiro" | "zagueiro" | "lateral" | "meia" | "atacante";
       round_status: "draft" | "attendance_closed" | "draw_confirmed" | "completed";
+      goalkeeper_mode: "line" | "rotation";
     };
     CompositeTypes: {
       [_ in never]: never;

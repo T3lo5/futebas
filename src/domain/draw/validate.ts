@@ -10,40 +10,45 @@ export function isValidPosition(value: string): value is PlayerPosition {
 export function validateDrawInput(input: DrawInput): void {
   const { config, players, seed, algorithmVersion, maxIterations, lockedAssignments } = input;
 
-  if (!input.roundId || typeof input.roundId !== "string") {
-    throw new Error("Configuração inválida: roundId é obrigatório.");
+  if (!Array.isArray(config.teams) || config.teams.length < 2) {
+    throw new Error("Configuração inválida: número de equipes deve ser entre 2 e 12.");
+  }
+  if (config.teams.length > 12) {
+    throw new Error("Configuração inválida: número de equipes deve ser entre 2 e 12.");
+  }
+  if (
+    !Number.isInteger(config.maxTeamSizeDifference) ||
+    config.maxTeamSizeDifference < 0 ||
+    config.maxTeamSizeDifference > 3
+  ) {
+    throw new Error("Configuração inválida: diferença máxima entre equipes deve ser 0, 1, 2 ou 3.");
   }
 
-  if (typeof seed !== "string" || seed.length === 0) {
+  const teams = config.teams;
+  for (let i = 0; i < teams.length; i += 1) {
+    const team = teams[i];
+    if (!team || typeof team.name !== "string" || team.name.trim().length === 0) {
+      throw new Error(`Configuração inválida: time ${i + 1} precisa de nome.`);
+    }
+    if (team.name.trim().length > 40) {
+      throw new Error(`Configuração inválida: nome do time ${i + 1} muito longo (máx 40).`);
+    }
+    if (!Number.isInteger(team.targetSize) || team.targetSize < 0 || team.targetSize > 11) {
+      throw new Error(`Configuração inválida: tamanho do time ${i + 1} deve ser entre 0 e 11.`);
+    }
+  }
+
+  if (!seed || typeof seed !== "string") {
     throw new Error("Configuração inválida: seed é obrigatória.");
   }
-
-  if (typeof algorithmVersion !== "string" || algorithmVersion.length === 0) {
-    throw new Error("Configuração inválida: algorithmVersion é obrigatória.");
+  if (algorithmVersion !== undefined && typeof algorithmVersion !== "string") {
+    throw new Error("Configuração inválida: algorithmVersion inválida.");
   }
-
-  if (!config || typeof config !== "object") {
-    throw new Error("Configuração inválida: config é obrigatória.");
-  }
-
-  if (!Number.isInteger(config.teamCount) || config.teamCount <= 0) {
-    throw new Error("Configuração inválida: teamCount deve ser um inteiro maior que 0.");
-  }
-
-  if (!Number.isInteger(config.playersPerTeam) || config.playersPerTeam <= 0) {
-    throw new Error("Configuração inválida: playersPerTeam deve ser um inteiro maior que 0.");
-  }
-
-  if (!Number.isInteger(config.maxTeamSizeDifference) || config.maxTeamSizeDifference < 0) {
-    throw new Error(
-      "Configuração inválida: maxTeamSizeDifference deve ser um inteiro maior ou igual a 0.",
-    );
-  }
-
-  if (maxIterations !== undefined) {
-    if (!Number.isInteger(maxIterations) || maxIterations < 0) {
-      throw new Error("Configuração inválida: maxIterations deve ser um inteiro >= 0.");
-    }
+  if (
+    maxIterations !== undefined &&
+    (!Number.isInteger(maxIterations) || maxIterations < 1 || maxIterations > 50_000)
+  ) {
+    throw new Error("Configuração inválida: maxIterations deve estar entre 1 e 50000.");
   }
 
   if (!Array.isArray(players)) {
@@ -52,30 +57,22 @@ export function validateDrawInput(input: DrawInput): void {
 
   const playerIds = new Set<string>();
   for (const player of players) {
-    if (!player || typeof player.id !== "string" || player.id.length === 0) {
-      throw new Error("Configuração inválida: todo jogador deve ter id válido.");
+    if (!player || typeof player.id !== "string" || player.id.trim() === "") {
+      throw new Error("Configuração inválida: jogador sem id válido.");
     }
     if (playerIds.has(player.id)) {
-      throw new Error(`Configuração inválida: jogador duplicado no input (${player.id}).`);
+      throw new Error(`Configuração inválida: jogador duplicado (${player.id}).`);
     }
     playerIds.add(player.id);
 
-    if (typeof player.name !== "string" || player.name.trim().length === 0) {
-      throw new Error(`Configuração inválida: jogador ${player.id} deve ter nome.`);
+    if (typeof player.name !== "string" || player.name.trim() === "") {
+      throw new Error(`Configuração inválida: jogador ${player.id} sem nome.`);
     }
-
-    if (!Number.isInteger(player.skillRating) || player.skillRating < 1 || player.skillRating > 5) {
-      throw new Error(
-        `Configuração inválida: jogador ${player.id} deve ter skillRating inteiro entre 1 e 5.`,
-      );
-    }
-
     if (!isValidPosition(player.primaryPosition)) {
       throw new Error(
-        `Configuração inválida: jogador ${player.id} tem posição principal inválida.`,
+        `Configuração inválida: jogador ${player.id} com posição principal inválida.`,
       );
     }
-
     if (!Array.isArray(player.secondaryPositions)) {
       throw new Error(
         `Configuração inválida: jogador ${player.id} deve ter secondaryPositions como array.`,
@@ -102,9 +99,19 @@ export function validateDrawInput(input: DrawInput): void {
       seenSecondary.add(pos);
     }
 
+    if (typeof player.skillRating !== "number" || !Number.isInteger(player.skillRating)) {
+      throw new Error(
+        `Configuração inválida: skillRating do jogador ${player.id} deve ser inteiro.`,
+      );
+    }
+    if (player.skillRating < 1 || player.skillRating > 5) {
+      throw new Error(
+        `Configuração inválida: skillRating do jogador ${player.id} deve estar entre 1 e 5.`,
+      );
+    }
     if (typeof player.isGoalkeeper !== "boolean") {
       throw new Error(
-        `Configuração inválida: jogador ${player.id} deve ter isGoalkeeper booleano.`,
+        `Configuração inválida: isGoalkeeper do jogador ${player.id} deve ser booleano.`,
       );
     }
   }
@@ -114,7 +121,7 @@ export function validateDrawInput(input: DrawInput): void {
       throw new Error("Configuração inválida: lockedAssignments deve ser um array.");
     }
 
-    const totalCapacity = config.teamCount * config.playersPerTeam;
+    const totalCapacity = teams.reduce((acc, t) => acc + t.targetSize, 0);
     if (lockedAssignments.length > totalCapacity) {
       throw new Error(
         "Configuração inválida: mais jogadores travados do que vagas totais disponíveis.",
@@ -122,36 +129,17 @@ export function validateDrawInput(input: DrawInput): void {
     }
 
     const lockedPlayerIds = new Set<string>();
-    const lockedPerTeam = Array.from({ length: config.teamCount }, () => 0);
-
     for (const lock of lockedAssignments) {
-      if (!lock || typeof lock.playerId !== "string") {
+      if (!lock || typeof lock.playerId !== "string" || lock.playerId.trim() === "") {
         throw new Error("Configuração inválida: lockedAssignment deve ter playerId válido.");
-      }
-      if (!Number.isInteger(lock.teamIndex)) {
-        throw new Error(
-          `Configuração inválida: lockedAssignment de ${lock.playerId} deve ter teamIndex inteiro.`,
-        );
-      }
-      if (lock.teamIndex < 0 || lock.teamIndex >= config.teamCount) {
-        throw new Error(
-          `Configuração inválida: lockedAssignment de ${lock.playerId} aponta para equipe inexistente (${lock.teamIndex}).`,
-        );
       }
       if (lockedPlayerIds.has(lock.playerId)) {
         throw new Error(
-          `Configuração inválida: jogador ${lock.playerId} está travado mais de uma vez.`,
+          `Configuração inválida: jogador travado mais de uma vez (${lock.playerId}).`,
         );
       }
       lockedPlayerIds.add(lock.playerId);
-
-      const teamLocked = lockedPerTeam[lock.teamIndex] ?? 0;
-      if (teamLocked + 1 > config.playersPerTeam) {
-        throw new Error(
-          `Configuração inválida: equipe ${lock.teamIndex} tem mais jogadores travados do que a capacidade (${config.playersPerTeam}).`,
-        );
-      }
-      lockedPerTeam[lock.teamIndex] = teamLocked + 1;
     }
+    // Unknown player/team/capacity conflicts become warnings during generation.
   }
 }

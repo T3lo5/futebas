@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { generateDraw, DRAW_ALGORITHM_VERSION } from "@/domain/draw";
+import { generateDraw } from "@/domain/draw/generate";
 import type { DrawInput, DrawResult } from "@/domain/draw/types";
 import { confirmDraw, getHistoryPairs, listDrawsForRound, saveDrawResult } from "./api";
 
@@ -28,13 +28,11 @@ export function useGenerateAndSaveDraw(roundId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (
-      input: Omit<DrawInput, "roundId" | "algorithmVersion"> & { algorithmVersion?: string },
+      arg:
+        | { kind: "generate"; input: Omit<DrawInput, "roundId"> }
+        | { kind: "manual"; result: DrawResult },
     ) => {
-      const result: DrawResult = generateDraw({
-        ...input,
-        roundId,
-        algorithmVersion: input.algorithmVersion ?? DRAW_ALGORITHM_VERSION,
-      });
+      const result = arg.kind === "generate" ? generateDraw({ ...arg.input, roundId }) : arg.result;
       return saveDrawResult(roundId, result);
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: drawsQueryKey(roundId) }),

@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { AuthProvider } from "@/lib/auth/auth-context";
+import { ThemeProvider } from "@/lib/theme";
 
 type AppProvidersProps = {
   children: ReactNode;
@@ -14,7 +15,7 @@ export function AppProviders({ children }: AppProvidersProps) {
         defaultOptions: {
           queries: {
             retry: 1,
-            refetchOnWindowFocus: false,
+            refetchOnWindowFocus: true,
           },
         },
       }),
@@ -22,7 +23,7 @@ export function AppProviders({ children }: AppProvidersProps) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthProvider>{children}</AuthProvider>
+      <ThemeProvider><AuthProvider>{children}</AuthProvider></ThemeProvider>
     </QueryClientProvider>
   );
 }

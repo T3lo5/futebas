@@ -13,116 +13,115 @@ export function createEmptyPositionCounts(): Record<PlayerPosition, number> {
   };
 }
 
-export function computeTeamSizes(
-  playerCount: number,
-  config: DrawTeamConfig,
-): { teamSizes: number[]; reserveCount: number } {
-  const { teamCount, playersPerTeam, maxTeamSizeDifference } = config;
-  const totalCapacity = teamCount * playersPerTeam;
-  let assignable = Math.min(playerCount, totalCapacity);
-
-  // Distribute assignable as evenly as possible across teams.
-  const base = Math.floor(assignable / teamCount);
-  let remainder = assignable % teamCount;
-  const sizes = Array.from({ length: teamCount }, (_, i) => base + (i < remainder ? 1 : 0));
-
-  // Cap each team at playersPerTeam (shouldn't happen given totalCapacity, but defensive).
-  for (let i = 0; i < sizes.length; i++) {
-    const size = sizes[i] ?? 0;
-    if (size > playersPerTeam) {
-      assignable -= size - playersPerTeam;
-      sizes[i] = playersPerTeam;
-    }
-  }
-
-  // Enforce maxTeamSizeDifference. If impossible with current assignable, move
-  // players from the largest teams to reserves until the constraint holds.
-  let changed = true;
-  while (changed) {
-    changed = false;
-    let minSize = Infinity;
-    let maxSize = -Infinity;
-    let maxIdx = 0;
-    for (let i = 0; i < sizes.length; i++) {
-      const s = sizes[i] ?? 0;
-      if (s < minSize) minSize = s;
-      if (s > maxSize) {
-        maxSize = s;
-        maxIdx = i;
-      }
-    }
-    if (maxSize - minSize > maxTeamSizeDifference) {
-      // Remove one player from the largest team to reserves.
-      if (maxSize > 0) {
-        sizes[maxIdx] = maxSize - 1;
-        assignable -= 1;
-        changed = true;
-      }
-    }
-  }
-
-  const reserveCount = playerCount - assignable;
-  return { teamSizes: sizes, reserveCount };
+export function normalizeDrawTeamConfig(config: DrawTeamConfig): DrawTeamConfig {
+  const teams = config.teams.map((t, i) => ({
+    name: t.name?.trim() || `Time ${i + 1}`,
+    targetSize: Math.max(0, Math.floor(t.targetSize)),
+  }));
+  return {
+    teams,
+    maxTeamSizeDifference: Math.max(0, Math.floor(config.maxTeamSizeDifference ?? 1)),
+    goalkeeperMode: config.goalkeeperMode ?? "line",
+  };
 }
 
-export function teamSizeDifference(teamSizes: number[]): number {
-  if (teamSizes.length === 0) return 0;
-  let min = Infinity;
-  let max = -Infinity;
-  for (const s of teamSizes) {
-    if (s < min) min = s;
-    if (s > max) max = s;
+export function computeTeamSizes(playerCount: number, config: DrawTeamConfig): number[] {
+  const normalized = normalizeDrawTeamConfig(config);
+  const sizes = normalized.teams.map((t) => t.targetSize);
+  const totalCapacity = sizes.reduce((a, b) => a + b, 0);
+  if (totalCapacity === 0) return sizes.map(() => 0);
+  if (totalCapacity >= playerCount) {
+    // Shrink proportionally if over capacity, but keep at least 0 and respect relative targets
+    let remaining = playerCount;
+    const result = sizes.map(() => 0);
+    // first pass: give floor of proportion
+    const shares = sizes.map((s) => (s / totalCapacity) * playerCount);
+    for (let i = 0; i < sizes.length; i++) {
+      result[i] = Math.min(sizes[i]!, Math.floor(shares[i]!));
+    }
+    remaining = playerCount - result.reduce((a, b) => a + b, 0);
+    // distribute remainder to teams with most fractional share and capacity left
+    const order = shares
+      .map((s, i) => ({ i, frac: s - Math.floor(s), cap: sizes[i]! - result[i]! }))
+      .filter((x) => x.cap > 0)
+      .sort((a, b) => b.frac - a.frac || a.i - b.i);
+    for (const o of order) {
+      if (remaining <= 0) break;
+      result[o.i]! += 1;
+      remaining--;
+    }
+    // if still remaining (all at cap), distribute to any with cap
+    for (let i = 0; i < result.length && remaining > 0; i++) {
+      while (remaining > 0 && result[i]! < sizes[i]!) {
+        result[i]! += 1;
+        remaining--;
+      }
+    }
+    return result;
   }
-  return max - min;
+  // Under capacity: fill targets, extras become reserves (handled by caller)
+  return sizes;
+}
+
+export function mean(values: number[]): number {
+  if (values.length === 0) return 0;
+  let s = 0;
+  for (const v of values) s += v;
+  return s / values.length;
+}
+
+export function variance(values: number[]): number {
+  if (values.length === 0) return 0;
+  const m = mean(values);
+  let acc = 0;
+  for (const v of values) {
+    const d = v - m;
+    acc += d * d;
+  }
+  return acc / values.length;
 }
 
 export function buildTeamMetrics(
   teamIndex: number,
   playerIds: string[],
   playersById: Map<string, DrawPlayer>,
+  teamName?: string,
 ): DrawTeamMetrics {
-  const positionCounts = createEmptyPositionCounts();
-  let skillTotal = 0;
+  const positionCount = createEmptyPositionCounts();
   let goalkeeperCount = 0;
+  let skillSum = 0;
+  let ratingCount = 0;
 
-  for (const id of playerIds) {
-    const player = playersById.get(id);
-    if (!player) continue;
-    skillTotal += player.skillRating;
-    if (player.isGoalkeeper) goalkeeperCount++;
-    positionCounts[player.primaryPosition] += 1;
+  for (const pid of playerIds) {
+    const p = playersById.get(pid);
+    if (!p) continue;
+    if (p.primaryPosition) positionCount[p.primaryPosition] += 1;
+    if (p.isGoalkeeper) goalkeeperCount += 1;
+    const rating = p.skillRating;
+    if (typeof rating === "number" && !Number.isNaN(rating)) {
+      skillSum += rating;
+      ratingCount += 1;
+    }
   }
 
-  const size = playerIds.length;
+  const skillAverage = ratingCount > 0 ? skillSum / ratingCount : 0;
   return {
     teamIndex,
-    playerIds: [...playerIds],
-    size,
-    skillTotal,
-    skillAverage: size > 0 ? skillTotal / size : 0,
+    name: teamName ?? `Time ${teamIndex + 1}`,
+    size: playerIds.length,
+    skillTotal: skillSum,
+    skillAverage,
+    skillSum,
+    avgSkill: skillAverage,
     goalkeeperCount,
-    positionCounts,
+    positionCount,
   };
 }
 
-export function sum(values: number[]): number {
-  let total = 0;
-  for (const v of values) total += v;
-  return total;
+export function buildPlayersById(players: DrawPlayer[]): Map<string, DrawPlayer> {
+  return new Map(players.map((p) => [p.id, p]));
 }
 
-export function mean(values: number[]): number {
-  if (values.length === 0) return 0;
-  return sum(values) / values.length;
-}
-
-export function variance(values: number[]): number {
-  if (values.length === 0) return 0;
-  const avg = mean(values);
-  let acc = 0;
-  for (const v of values) {
-    const d = v - avg;
-    acc += d * d;
-  }
-  return acc / values.length;
+export function clamp(n: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, n));
 }

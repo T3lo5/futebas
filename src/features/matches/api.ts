@@ -1,4 +1,5 @@
 import { getSupabaseClient } from "@/lib/supabase/client";
+import { generateRoundRobinPairings } from "@/domain/matches/round-robin";
 import type { Database } from "@/lib/supabase/database.types";
 import type {
   Goal,
@@ -156,6 +157,53 @@ export async function updateMatchStatus(matchId: string, status: MatchStatus): P
   }
   const { error } = await supabase.from("matches").update(patch).eq("id", matchId);
   if (error) throw new Error(error.message);
+}
+
+export async function createRoundRobinMatches(input: { roundId: string; teamIds: string[]; cycles?: number }): Promise<{ created: number; skipped: number }> {
+  const supabase = getSupabaseClient();
+  const cycles = Math.max(1, Math.min(10, Math.floor(input.cycles ?? 1)));
+  const { data: existing, error: exErr } = await supabase
+    .from("match_teams")
+    .select("match_id, team_id, matches!inner(round_id)")
+    .eq("round_id", input.roundId);
+  if (exErr) throw new Error(exErr.message);
+
+  const byMatch = new Map<string, string[]>();
+  for (const row of (existing ?? []) as Array<{ match_id: string; team_id: string }>) {
+    const arr = byMatch.get(row.match_id) ?? [];
+    arr.push(row.team_id);
+    byMatch.set(row.match_id, arr);
+  }
+  const existingKeys = new Set<string>();
+  for (const ids of byMatch.values()) {
+    if (ids.length === 2) {
+      const [a, b] = ids as [string, string];
+      existingKeys.add(a < b ? `${a}::${b}` : `${b}::${a}`);
+    }
+  }
+
+  const pairings = generateRoundRobinPairings(input.teamIds, cycles);
+  let created = 0;
+  let skipped = 0;
+  for (const pair of pairings) {
+    const key = pair.teamAId < pair.teamBId ? `${pair.teamAId}::${pair.teamBId}` : `${pair.teamBId}::${pair.teamAId}`;
+    if (existingKeys.has(key)) { skipped++; continue; }
+    existingKeys.add(key);
+    const { data: match, error } = await supabase
+      .from("matches")
+      .insert({ round_id: input.roundId, status: "scheduled", notes: null })
+      .select("id")
+      .single();
+    if (error) throw new Error(error.message);
+    const matchId = (match as { id: string }).id;
+    const { error: mtErr } = await supabase.from("match_teams").insert([
+      { match_id: matchId, team_id: pair.teamAId, round_id: input.roundId },
+      { match_id: matchId, team_id: pair.teamBId, round_id: input.roundId },
+    ]);
+    if (mtErr) throw new Error(mtErr.message);
+    created++;
+  }
+  return { created, skipped };
 }
 
 export async function deleteMatch(matchId: string): Promise<void> {

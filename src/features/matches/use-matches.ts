@@ -3,6 +3,7 @@ import type { GoalType, MatchStatus } from "@/domain/matches/types";
 import {
   addGoal,
   createMatch,
+  createRoundRobinMatches,
   deleteGoal,
   deleteMatch,
   listMatchesForRound,
@@ -83,6 +84,16 @@ export function useDeleteGoal(roundId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (goalId: string) => deleteGoal(goalId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: matchesQueryKey(roundId) }),
+  });
+}
+
+
+export function useCreateRoundRobinMatches(roundId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { teamIds: string[]; cycles?: number }) =>
+      createRoundRobinMatches({ roundId, ...input }),
     onSuccess: () => qc.invalidateQueries({ queryKey: matchesQueryKey(roundId) }),
   });
 }

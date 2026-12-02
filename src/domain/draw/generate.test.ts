@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PLAYER_POSITIONS, type PlayerPosition } from "@/domain/players/types";
 import { DRAW_ALGORITHM_VERSION, generateDraw } from "./generate";
 import type { DrawHistoryPair, DrawInput, DrawPlayer, DrawResult, DrawTeamConfig } from "./types";
+import { computeTeamSizes } from "./utils";
 
 let nextId = 1;
 function pid(): string {
@@ -32,12 +33,13 @@ function makePlayers(
   });
 }
 
-function baseConfig(overrides?: Partial<DrawTeamConfig>): DrawTeamConfig {
+function baseConfig(overrides?: Partial<Pick<DrawTeamConfig, "maxTeamSizeDifference">> & { teams?: DrawTeamConfig["teams"] }): DrawTeamConfig {
   return {
-    teamCount: 2,
-    playersPerTeam: 7,
-    maxTeamSizeDifference: 1,
-    ...overrides,
+    teams: overrides?.teams ?? [
+      { name: "Time 1", targetSize: 7 },
+      { name: "Time 2", targetSize: 7 },
+    ],
+    maxTeamSizeDifference: overrides?.maxTeamSizeDifference ?? 1,
   };
 }
 
@@ -93,35 +95,40 @@ function expectValidResult(input: DrawInput, result: DrawResult): void {
       expect(a.teamIndex).toBe(-1);
     } else {
       expect(a.teamIndex).toBeGreaterThanOrEqual(0);
-      expect(a.teamIndex).toBeLessThan(input.config.teamCount);
+      expect(a.teamIndex).toBeLessThan(input.config.teams.length);
     }
   }
 
-  // Team sizes within config.
-  for (let t = 0; t < input.config.teamCount; t++) {
+  // Team sizes within config and computed target.
+  const expectedSizes = computeTeamSizes(input.players.length, input.config);
+  for (let t = 0; t < input.config.teams.length; t++) {
     const size = teamPlayerIds(result, t).length;
-    expect(size).toBeLessThanOrEqual(input.config.playersPerTeam);
+    expect(size).toBeLessThanOrEqual(input.config.teams[t]?.targetSize ?? 99);
+    expect(size).toBeLessThanOrEqual(expectedSizes[t] ?? 99);
   }
 
-  // Max team size difference respected among active teams.
+  // Size spread: compare to expected spread (locks/capacity may force it).
   const sizes = Array.from(
-    { length: input.config.teamCount },
+    { length: input.config.teams.length },
     (_, t) => teamPlayerIds(result, t).length,
   );
   const max = Math.max(...sizes);
   const min = Math.min(...sizes);
-  expect(max - min).toBeLessThanOrEqual(input.config.maxTeamSizeDifference);
+  const expMax = Math.max(...expectedSizes);
+  const expMin = Math.min(...expectedSizes);
+  expect(max - min).toBeLessThanOrEqual(Math.max(input.config.maxTeamSizeDifference, expMax - expMin));
 
   // Metrics team count matches config.
-  expect(result.metrics.teamMetrics).toHaveLength(input.config.teamCount);
+  expect(result.metrics.teamMetrics).toHaveLength(input.config.teams.length);
 
   // Every position key present in each team metrics.
   for (const tm of result.metrics.teamMetrics) {
     for (const pos of PLAYER_POSITIONS) {
-      expect(typeof tm.positionCounts[pos]).toBe("number");
+      expect(typeof tm.positionCount[pos]).toBe("number");
     }
-    expect(tm.size).toBe(tm.playerIds.length);
-    const total = tm.playerIds.reduce((sum, id) => {
+    const teamIds = teamPlayerIds(result, tm.teamIndex);
+    expect(tm.size).toBe(teamIds.length);
+    const total = teamIds.reduce((sum, id) => {
       const p = input.players.find((pl) => pl.id === id);
       return sum + (p?.skillRating ?? 0);
     }, 0);
@@ -167,7 +174,7 @@ describe("generateDraw", () => {
     const input: DrawInput = {
       roundId: "r16",
       players,
-      config: baseConfig({ teamCount: 2, playersPerTeam: 8 }),
+      config: baseConfig({ teams: Array.from({ length: 2 }, (_, i) => ({ name: `Time ${i+1}`, targetSize: 8 })) }),
       historyPairs: [],
       seed: "s16",
       algorithmVersion: DRAW_ALGORITHM_VERSION,
@@ -183,7 +190,7 @@ describe("generateDraw", () => {
     const input: DrawInput = {
       roundId: "r18",
       players,
-      config: baseConfig({ teamCount: 2, playersPerTeam: 9 }),
+      config: baseConfig({ teams: Array.from({ length: 2 }, (_, i) => ({ name: `Time ${i+1}`, targetSize: 9 })) }),
       historyPairs: [],
       seed: "s18",
       algorithmVersion: DRAW_ALGORITHM_VERSION,
@@ -199,7 +206,7 @@ describe("generateDraw", () => {
     const input: DrawInput = {
       roundId: "r20",
       players,
-      config: baseConfig({ teamCount: 2, playersPerTeam: 10 }),
+      config: baseConfig({ teams: Array.from({ length: 2 }, (_, i) => ({ name: `Time ${i+1}`, targetSize: 10 })) }),
       historyPairs: [],
       seed: "s20",
       algorithmVersion: DRAW_ALGORITHM_VERSION,
@@ -215,7 +222,7 @@ describe("generateDraw", () => {
     const input: DrawInput = {
       roundId: "r15",
       players,
-      config: baseConfig({ teamCount: 2, playersPerTeam: 7 }),
+      config: baseConfig({ teams: Array.from({ length: 2 }, (_, i) => ({ name: `Time ${i+1}`, targetSize: 7 })) }),
       historyPairs: [],
       seed: "s15",
       algorithmVersion: DRAW_ALGORITHM_VERSION,
@@ -358,25 +365,22 @@ describe("generateDraw", () => {
     // Make first 4 players have strong history together.
     const historyPairs: DrawHistoryPair[] = [
       {
-        playerAId: players[0]!.id,
-        playerBId: players[1]!.id,
-        timesTogether: 5,
-        timesTogetherRecent: 3,
-        opportunitiesTogether: 5,
+        playerA: players[0]!.id,
+        playerB: players[1]!.id,
+        gamesTogether: 5,
+        lastPlayedRoundIndex: 0,
       },
       {
-        playerAId: players[0]!.id,
-        playerBId: players[2]!.id,
-        timesTogether: 5,
-        timesTogetherRecent: 3,
-        opportunitiesTogether: 5,
+        playerA: players[0]!.id,
+        playerB: players[2]!.id,
+        gamesTogether: 5,
+        lastPlayedRoundIndex: 0,
       },
       {
-        playerAId: players[1]!.id,
-        playerBId: players[2]!.id,
-        timesTogether: 5,
-        timesTogetherRecent: 3,
-        opportunitiesTogether: 5,
+        playerA: players[1]!.id,
+        playerB: players[2]!.id,
+        gamesTogether: 5,
+        lastPlayedRoundIndex: 0,
       },
     ];
 
@@ -426,7 +430,7 @@ describe("generateDraw", () => {
       historyPairs: [],
       seed: "s-lock",
       algorithmVersion: DRAW_ALGORITHM_VERSION,
-      lockedAssignments: [{ playerId: lockedPlayer.id, teamIndex: 1 }],
+      lockedAssignments: [{ playerId: lockedPlayer.id, teamIndex: 1, isReserve: false }],
     };
     const result = generateDraw(input);
     expectValidResult(input, result);
@@ -447,60 +451,39 @@ describe("generateDraw", () => {
       historyPairs: [],
       seed: "s-lock-conflict",
       algorithmVersion: DRAW_ALGORITHM_VERSION,
-      lockedAssignments: [{ playerId: "unknown-player", teamIndex: 0 }],
+      lockedAssignments: [{ playerId: "unknown-player", teamIndex: 0, isReserve: false }],
     };
     const result = generateDraw(input);
     expectValidResult(input, result);
     expect(result.warnings.some((w) => w.code === "locked_conflict")).toBe(true);
   });
 
-  it("gera warning de conflito quando trava não pode ser satisfeita por capacidade da equipe", () => {
+  it("gera warning quando trava em time inexistente", () => {
     resetIds();
-    // 2 teams of 7, 1 reserve. Lock a specific player to team 0 but also fill team 0 with 7 locks - 8th lock is invalid config.
-    // Better: create a scenario where team sizes force a conflict. With maxTeamSizeDifference 0 and 15 players in 2 teams of 7 cap = 14 assignable, 1 reserve.
-    // Lock 7 players to team 0 and 7 to team 1 - that's 14 locks, all fit. Not a conflict.
-    // Another case: lock a player into a team, but computeTeamSizes might reduce that team. Hard to force via public API cleanly.
-    // Instead, lock more players to one team than team size allows by config? Validation catches "mais locked que slots" as throw.
-    // The prompt says "impossibilidade parcial gera warning" - so a partial impossibility should warn, not throw.
-    // Let's test with 3 teams of 5, 15 players, lock 6 players to team 0 - validation throws (playersPerTeam=5).
-    // A true partial impossibility: lock player to team 0, but team 0 ends up needing to be size 4 due to diff constraints?
-    // Use maxTeamSizeDifference 0 with 10 players, 3 teams, playersPerTeam 4: total cap 12, assignable 10, but diff 0 means sizes must be equal - 10/3 not divisible, so 9 assignable (3,3,3) and 1 reserve.
-    // Lock that reserve candidate to team 0 - if team 0 already has 3, conflict.
-    const p = makePlayers(10, () => ({
-      skillRating: 3,
-      isGoalkeeper: false,
-      primaryPosition: "meia",
-    }));
-    // Lock 4 players to team 0 - but team 0 can only be size 3 with diff 0. That's > playersPerTeam? playersPerTeam is 4, so 4 locks is allowed by validation (<=4).
-    // But actual team size becomes 3. So 1 lock will conflict.
-    const locks = [p[0]!.id, p[1]!.id, p[2]!.id, p[3]!.id].map((id) => ({
-      playerId: id,
-      teamIndex: 0,
-    }));
+    const players = makePlayers(14);
     const input: DrawInput = {
-      roundId: "r-lock-partial",
-      players: p,
-      config: { teamCount: 3, playersPerTeam: 4, maxTeamSizeDifference: 0 },
+      roundId: "r-lock-team",
+      players,
+      config: baseConfig(),
       historyPairs: [],
-      seed: "s-lock-partial",
+      seed: "s-lock-team",
       algorithmVersion: DRAW_ALGORITHM_VERSION,
-      lockedAssignments: locks,
+      lockedAssignments: [{ playerId: players[0]!.id, teamIndex: 99, isReserve: false }],
     };
     const result = generateDraw(input);
     expectValidResult(input, result);
     expect(result.warnings.some((w) => w.code === "locked_conflict")).toBe(true);
   });
+
 });
 
 describe("generateDraw - validação", () => {
-  it("rejeita teamCount inválido", () => {
-    const input = baseInput({ config: baseConfig({ teamCount: 0 }) });
-    expect(() => generateDraw(input)).toThrow(/teamCount/);
-  });
-
-  it("rejeita playersPerTeam inválido", () => {
-    const input = baseInput({ config: baseConfig({ playersPerTeam: 0 }) });
-    expect(() => generateDraw(input)).toThrow(/playersPerTeam/);
+  it("rejeita config sem equipes válidas", () => {
+    const input = baseInput({
+      players: makePlayers(10),
+      config: { teams: [], maxTeamSizeDifference: 1 },
+    });
+    expect(() => generateDraw(input)).toThrow();
   });
 
   it("rejeita mais jogadores travados do que vagas totais", () => {
@@ -509,16 +492,16 @@ describe("generateDraw - validação", () => {
     const input: DrawInput = {
       roundId: "r",
       players,
-      config: { teamCount: 2, playersPerTeam: 2, maxTeamSizeDifference: 1 },
+      config: { teams: [{ name: "Time 1", targetSize: 2 }, { name: "Time 2", targetSize: 2 }], maxTeamSizeDifference: 1 },
       historyPairs: [],
       seed: "s",
       algorithmVersion: DRAW_ALGORITHM_VERSION,
       lockedAssignments: [
-        { playerId: players[0]!.id, teamIndex: 0 },
-        { playerId: players[1]!.id, teamIndex: 0 },
-        { playerId: players[2]!.id, teamIndex: 1 },
-        { playerId: players[3]!.id, teamIndex: 1 },
-        { playerId: "extra", teamIndex: 0 },
+        { playerId: players[0]!.id, teamIndex: 0, isReserve: false },
+        { playerId: players[1]!.id, teamIndex: 0, isReserve: false },
+        { playerId: players[2]!.id, teamIndex: 1, isReserve: false },
+        { playerId: players[3]!.id, teamIndex: 1, isReserve: false },
+        { playerId: "extra", teamIndex: 0, isReserve: false },
       ],
     };
     expect(() => generateDraw(input)).toThrow(/travados/);

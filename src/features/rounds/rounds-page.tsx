@@ -1,249 +1,282 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
-import { useForm, type Resolver } from "react-hook-form";
+import { useFieldArray, useForm, type Resolver } from "react-hook-form";
 import { Link } from "react-router";
+import { Dialog } from "@/components/shared/dialog";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/page-state";
-import { ROUND_STATUS_LABELS, type Round } from "@/domain/rounds/types";
+import { GOALKEEPER_MODE_LABELS, ROUND_STATUS_LABELS, type GoalkeeperMode, type Round } from "@/domain/rounds/types";
 import { roundInputSchema, type RoundInputSchema } from "@/domain/rounds/validation";
 import { useCreateRound, useRounds, useUpdateRound } from "./use-rounds";
 
-const defaultValues: RoundInputSchema = {
-  roundDate: new Date().toISOString().slice(0, 10),
-  status: "draft",
-  teamCount: 2,
-  playersPerTeam: 7,
-  notes: "",
-};
+const INPUT_CLASS =
+  "w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm focus-ring";
 
-function toForm(r: Round): RoundInputSchema {
-  return {
-    roundDate: r.roundDate,
-    status: r.status,
-    teamCount: r.teamCount,
-    playersPerTeam: r.playersPerTeam,
-    notes: r.notes ?? "",
-  };
+const DEFAULT_TEAM_CONFIGS = [
+  { name: "Time A", targetSize: 5 },
+  { name: "Time B", targetSize: 5 },
+];
+
+function formatDate(value: string) {
+  return new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium" }).format(
+    new Date(`${value}T00:00:00`),
+  );
 }
 
 export function RoundsPage() {
   const { data: rounds, isLoading, isError, error, refetch } = useRounds();
   const createRound = useCreateRound();
   const updateRound = useUpdateRound();
-  const [editing, setEditing] = useState<Round | "new" | null>(null);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editing, setEditing] = useState<Round | null>(null);
 
   const form = useForm<RoundInputSchema>({
     resolver: zodResolver(roundInputSchema) as Resolver<RoundInputSchema>,
-    defaultValues,
+    defaultValues: {
+      roundDate: "",
+      status: "draft",
+      teamConfigs: DEFAULT_TEAM_CONFIGS,
+      goalkeeperMode: "line" as GoalkeeperMode,
+      notes: "",
+    },
   });
 
-  const openNew = () => {
-    setSubmitError(null);
-    form.reset(defaultValues);
-    setEditing("new");
+  const teams = useFieldArray({ control: form.control, name: "teamConfigs" });
+
+  const openCreate = () => {
+    setEditing(null);
+    form.reset({
+      roundDate: "",
+      status: "draft",
+      teamConfigs: DEFAULT_TEAM_CONFIGS,
+      goalkeeperMode: "line" as GoalkeeperMode,
+      notes: "",
+    });
+    setDialogOpen(true);
   };
 
   const openEdit = (r: Round) => {
-    setSubmitError(null);
-    form.reset(toForm(r));
     setEditing(r);
+    form.reset({
+      roundDate: r.roundDate,
+      status: r.status,
+      teamConfigs: r.teamConfigs.map((c) => ({ ...c })),
+      goalkeeperMode: r.goalkeeperMode,
+      notes: r.notes ?? "",
+    });
+    setDialogOpen(true);
   };
 
-  const onSubmit = async (values: RoundInputSchema) => {
-    setSubmitError(null);
-    try {
-      if (editing === "new") {
-        await createRound.mutateAsync(values);
-      } else if (editing) {
-        await updateRound.mutateAsync({ id: editing.id, input: values });
-      }
-      setEditing(null);
-    } catch (e) {
-      setSubmitError(e instanceof Error ? e.message : "Erro ao salvar rodada.");
-    }
+  const closeDialog = () => {
+    setDialogOpen(false);
+    setEditing(null);
   };
+
+  const onSubmit = form.handleSubmit(async (values) => {
+    const payload = {
+      roundDate: values.roundDate,
+      status: values.status,
+      teamConfigs: values.teamConfigs,
+      goalkeeperMode: values.goalkeeperMode,
+      notes: values.notes || undefined,
+    };
+    if (editing) await updateRound.mutateAsync({ id: editing.id, input: payload });
+    else await createRound.mutateAsync(payload);
+    closeDialog();
+  });
+
+  const activeMutation = editing ? updateRound : createRound;
 
   return (
-    <section className="space-y-4">
+    <section className="space-y-6">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Rodadas</h1>
-          <p className="text-sm text-muted">Crie rodadas e controle presença.</p>
+          <h1 className="text-2xl font-bold">Rodadas</h1>
+          <p className="text-sm text-muted">Crie rodadas, monte times e acompanhe a presença.</p>
         </div>
         <button
           type="button"
-          onClick={openNew}
-          className="rounded-lg bg-brand px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-strong"
+          onClick={openCreate}
+          className="rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 focus-ring"
         >
           Nova rodada
         </button>
       </header>
 
-      {editing ? (
-        <div className="rounded-xl border bg-surface p-4 sm:p-6">
-          <h2 className="mb-4 text-lg font-semibold">
-            {editing === "new" ? "Nova rodada" : "Editar rodada"}
-          </h2>
-          <form className="space-y-4" onSubmit={form.handleSubmit(onSubmit)} noValidate>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium" htmlFor="roundDate">
-                  Data *
-                </label>
-                <input
-                  id="roundDate"
-                  type="date"
-                  className="w-full rounded-lg border bg-background px-3 py-2.5 text-sm"
-                  {...form.register("roundDate")}
-                />
-                {form.formState.errors.roundDate ? (
-                  <p className="text-sm text-danger">{form.formState.errors.roundDate.message}</p>
-                ) : null}
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium" htmlFor="status">
-                  Status
-                </label>
-                <select
-                  id="status"
-                  className="w-full rounded-lg border bg-background px-3 py-2.5 text-sm"
-                  {...form.register("status")}
-                >
-                  {Object.entries(ROUND_STATUS_LABELS).map(([v, l]) => (
-                    <option key={v} value={v}>
-                      {l}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium" htmlFor="teamCount">
-                  Nº de equipes
-                </label>
-                <input
-                  id="teamCount"
-                  type="number"
-                  min={2}
-                  max={8}
-                  className="w-full rounded-lg border bg-background px-3 py-2.5 text-sm"
-                  {...form.register("teamCount")}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium" htmlFor="playersPerTeam">
-                  Jogadores por equipe
-                </label>
-                <input
-                  id="playersPerTeam"
-                  type="number"
-                  min={1}
-                  max={11}
-                  className="w-full rounded-lg border bg-background px-3 py-2.5 text-sm"
-                  {...form.register("playersPerTeam")}
-                />
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium" htmlFor="notes">
-                Observações
-              </label>
-              <textarea
-                id="notes"
-                rows={2}
-                className="w-full rounded-lg border bg-background px-3 py-2.5 text-sm"
-                {...form.register("notes")}
-              />
-            </div>
-            {submitError ? (
-              <div
-                className="rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger"
-                role="alert"
-              >
-                {submitError}
-              </div>
-            ) : null}
-            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                onClick={() => setEditing(null)}
-                className="rounded-lg border px-4 py-2.5 text-sm font-medium"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={createRound.isPending || updateRound.isPending}
-                className="rounded-lg bg-brand px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-strong disabled:opacity-60"
-              >
-                {createRound.isPending || updateRound.isPending ? "Salvando..." : "Salvar"}
-              </button>
-            </div>
-          </form>
-        </div>
-      ) : null}
-
-      {isLoading ? <LoadingState description="Carregando rodadas." /> : null}
+      {isLoading ? <LoadingState title="Carregando rodadas…" /> : null}
       {isError ? (
         <ErrorState
           title="Erro ao carregar rodadas"
           description={error instanceof Error ? error.message : "Tente novamente."}
           action={
-            <button
-              type="button"
-              className="rounded-lg border px-4 py-2 text-sm"
-              onClick={() => void refetch()}
-            >
+            <button type="button" onClick={() => refetch()} className="rounded-lg border px-3 py-1.5 text-sm hover:bg-background focus-ring">
               Tentar novamente
             </button>
           }
         />
       ) : null}
-      {!isLoading && !isError && (rounds?.length ?? 0) === 0 ? (
-        <EmptyState
-          title="Nenhuma rodada"
-          description="Crie a primeira rodada para controlar presença."
-        />
-      ) : null}
 
-      {!isLoading && !isError && (rounds?.length ?? 0) > 0 ? (
-        <div className="grid gap-3">
-          {rounds?.map((r) => (
-            <article key={r.id} className="rounded-xl border bg-surface p-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="font-semibold">
-                      {new Date(r.roundDate + "T00:00:00").toLocaleDateString("pt-BR")}
-                    </h2>
-                    <span className="rounded-full bg-muted/15 px-2 py-0.5 text-xs text-muted">
-                      {ROUND_STATUS_LABELS[r.status]}
-                    </span>
+      {!isLoading && !isError ? (
+        rounds && rounds.length > 0 ? (
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {rounds.map((r) => (
+              <article key={r.id} className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4 shadow-sm">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold">{formatDate(r.roundDate)}</p>
+                    <p className="mt-1 text-xs text-muted">
+                      <span className="inline-flex rounded-full bg-background px-2 py-0.5 font-medium text-foreground">
+                        {ROUND_STATUS_LABELS[r.status]}
+                      </span>
+                    </p>
                   </div>
-                  <p className="text-sm text-muted">
-                    {r.teamCount} equipes · {r.playersPerTeam} por equipe
-                  </p>
-                  {r.notes ? <p className="text-sm text-muted">{r.notes}</p> : null}
+                  <p className="shrink-0 text-xs text-muted">{r.teamConfigs.length} time{r.teamConfigs.length > 1 ? "s" : ""}</p>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <p className="text-sm text-muted">
+                  {r.teamConfigs.map((c) => `${c.name} (${c.targetSize})`).join(" · ")}
+                </p>
+                {r.notes ? <p className="line-clamp-2 text-sm text-muted">{r.notes}</p> : null}
+                <div className="mt-auto flex gap-2 pt-1">
                   <Link
                     to={`/rodada/${r.id}`}
-                    className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-background"
+                    className="flex-1 rounded-lg bg-brand px-3 py-2 text-center text-sm font-medium text-white hover:opacity-90 focus-ring"
                   >
                     Abrir
                   </Link>
                   <button
                     type="button"
                     onClick={() => openEdit(r)}
-                    className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-background"
+                    className="rounded-lg border border-border px-3 py-2 text-sm hover:bg-background focus-ring"
                   >
                     Editar
                   </button>
                 </div>
-              </div>
-            </article>
-          ))}
-        </div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <EmptyState
+            title="Nenhuma rodada cadastrada"
+            description="Crie a primeira rodada para começar a controlar presença e sorteio."
+            action={
+              <button type="button" onClick={openCreate} className="rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white hover:opacity-90 focus-ring">
+                Criar rodada
+              </button>
+            }
+          />
+        )
       ) : null}
+
+      <Dialog
+        open={dialogOpen}
+        onClose={closeDialog}
+        title={editing ? "Editar rodada" : "Nova rodada"}
+        description="Defina data, status e configuração dos times."
+        maxWidth="lg"
+      >
+        <form onSubmit={onSubmit} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block space-y-1">
+              <span className="text-sm font-medium">Data *</span>
+              <input type="date" className={INPUT_CLASS} {...form.register("roundDate")} />
+              {form.formState.errors.roundDate ? (
+                <span className="text-xs text-danger">{form.formState.errors.roundDate.message}</span>
+              ) : null}
+            </label>
+
+            <label className="block space-y-1">
+              <span className="text-sm font-medium">Status</span>
+              <select className={INPUT_CLASS} {...form.register("status")}>
+                {Object.entries(ROUND_STATUS_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div className="space-y-2 rounded-xl border border-border bg-background p-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-sm font-medium">Times</p>
+                <p className="text-xs text-muted">Nome e quantidade de jogadores por time.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => teams.append({ name: `Time ${String.fromCharCode(65 + teams.fields.length)}`, targetSize: 5 })}
+                className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium hover:bg-surface focus-ring"
+              >
+                + Time
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {teams.fields.map((field, idx) => (
+                <div key={field.id} className="grid grid-cols-[1fr_96px_auto] items-end gap-2">
+                  <label className="block space-y-1">
+                    <span className="text-xs text-muted">Nome</span>
+                    <input className={INPUT_CLASS} {...form.register(`teamConfigs.${idx}.name`)} />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-xs text-muted">Qtd.</span>
+                    <input type="number" min={1} max={11} className={INPUT_CLASS} {...form.register(`teamConfigs.${idx}.targetSize`)} />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => teams.remove(idx)}
+                    disabled={teams.fields.length <= 2}
+                    className="mb-[1px] rounded-lg border border-danger/40 px-3 py-2 text-xs text-danger hover:bg-danger/10 disabled:opacity-40 focus-ring"
+                  >
+                    Remover
+                  </button>
+                  {form.formState.errors.teamConfigs?.[idx]?.name ? (
+                    <p className="col-span-full text-xs text-danger">{form.formState.errors.teamConfigs[idx]?.name?.message}</p>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+            {form.formState.errors.teamConfigs?.message ? (
+              <p className="text-xs text-danger">{form.formState.errors.teamConfigs.message}</p>
+            ) : null}
+          </div>
+
+          <label className="block space-y-1">
+            <span className="text-sm font-medium">Quando faltam goleiros</span>
+            <select className={INPUT_CLASS} {...form.register("goalkeeperMode")}>
+              {Object.entries(GOALKEEPER_MODE_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+            <span className="text-xs text-muted">
+              {form.watch("goalkeeperMode") === "rotate"
+                ? "Goleiros revezam entre os times (rotação)."
+                : "Alguém da linha assume o gol nos times sem goleiro."}
+            </span>
+          </label>
+
+          <label className="block space-y-1">
+            <span className="text-sm font-medium">Observações</span>
+            <textarea rows={3} className={INPUT_CLASS} {...form.register("notes")} />
+          </label>
+
+          {activeMutation.isError ? (
+            <p className="text-sm text-danger" role="alert">
+              {activeMutation.error instanceof Error ? activeMutation.error.message : "Erro ao salvar rodada."}
+            </p>
+          ) : null}
+
+          <div className="flex flex-wrap justify-end gap-2 pt-1">
+            <button type="button" onClick={closeDialog} className="rounded-lg border border-border px-4 py-2 text-sm hover:bg-background focus-ring">
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={activeMutation.isPending}
+              className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60 focus-ring"
+            >
+              {activeMutation.isPending ? "Salvando…" : editing ? "Salvar alterações" : "Criar rodada"}
+            </button>
+          </div>
+        </form>
+      </Dialog>
     </section>
   );
 }
