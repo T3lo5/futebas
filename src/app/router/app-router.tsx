@@ -1,0 +1,31 @@
+import { createBrowserRouter, RouterProvider } from "react-router";
+import { AppLayout } from "@/components/shared/app-layout";
+import { DashboardPage } from "@/features/dashboard/dashboard-page";
+import { FinancePage } from "@/features/finance/finance-page";
+import { MorePage } from "@/features/more/more-page";
+import { PlayersPage } from "@/features/players/players-page";
+import { PublicPage } from "@/features/public/public-page";
+import { RoundsPage } from "@/features/rounds/rounds-page";
+import { SettingsPage } from "@/features/settings/settings-page";
+import { StatisticsPage } from "@/features/statistics/statistics-page";
+
+const router = createBrowserRouter([
+  {
+    path: "/",
+    element: <AppLayout />,
+    children: [
+      { index: true, element: <DashboardPage /> },
+      { path: "rodada", element: <RoundsPage /> },
+      { path: "jogadores", element: <PlayersPage /> },
+      { path: "estatisticas", element: <StatisticsPage /> },
+      { path: "mais", element: <MorePage /> },
+      { path: "financeiro", element: <FinancePage /> },
+      { path: "configuracoes", element: <SettingsPage /> },
+      { path: "publico", element: <PublicPage /> },
+    ],
+  },
+]);
+
+export function AppRouter() {
+  return <RouterProvider router={router} />;
+}
