@@ -634,7 +634,57 @@ export type Database = {
       };
     };
     Views: {
-      [_ in never]: never;
+      public_next_round: {
+        Row: {
+          id: string;
+          round_date: string;
+          status: Database["public"]["Enums"]["round_status"];
+        };
+        Relationships: [];
+      };
+      public_players: {
+        Row: {
+          id: string;
+          display_name: string;
+          primary_position: Database["public"]["Enums"]["player_position"];
+          is_goalkeeper: boolean;
+        };
+        Relationships: [];
+      };
+      public_scorers: {
+        Row: {
+          player_id: string;
+          display_name: string;
+          goals: number;
+        };
+        Relationships: [];
+      };
+      public_round_attendance: {
+        Row: {
+          round_id: string;
+          confirmed_count: number;
+        };
+        Relationships: [];
+      };
+      public_round_assignments: {
+        Row: {
+          round_id: string;
+          player_id: string;
+          team_index: number;
+          is_reserve: boolean;
+        };
+        Relationships: [];
+      };
+      public_teams: {
+        Row: {
+          id: string;
+          round_id: string;
+          name: string;
+          color: string | null;
+          team_order: number;
+        };
+        Relationships: [];
+      };
     };
     Functions: {
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
