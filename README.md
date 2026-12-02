@@ -6,7 +6,7 @@ Aplicação web mobile-first para organizar o futebol semanal de um grupo de soc
 
 ## Status
 
-**Fase 0 — Fundação** em andamento. Nenhuma funcionalidade de domínio implementada.
+**Fase 1 — Autenticação e jogadores** em implementação inicial. Fase 0 concluída.
 
 ## Stack
 
@@ -15,7 +15,7 @@ Aplicação web mobile-first para organizar o futebol semanal de um grupo de soc
 - React Router
 - TanStack Query
 - React Hook Form + Zod
-- Supabase (PostgreSQL, Auth, RLS) — integração por fase
+- Supabase (PostgreSQL, Auth, RLS)
 - Vitest + Testing Library
 - oxlint + Prettier
 
@@ -23,16 +23,27 @@ Aplicação web mobile-first para organizar o futebol semanal de um grupo de soc
 
 - Node.js >= 24 (ver `.nvmrc`)
 - pnpm >= 12
+- Docker (para Supabase local)
+- Supabase CLI
 
-## Setup
+## Setup local
 
 ```bash
 pnpm install
 cp .env.example .env
+supabase start
+supabase db reset
 pnpm dev
 ```
 
-Ajuste as variáveis de `.env` para o ambiente local. Não commitar segredos.
+`supabase db reset` aplica migrações e seed local.
+
+### Credenciais locais (dev seed)
+
+- `admin1@futebas.dev` / `Futebas123!`
+- `admin2@futebas.dev` / `Futebas123!`
+
+Somente ambiente local. Não usar em produção.
 
 ## Scripts
 
@@ -54,12 +65,14 @@ docs/                 # Produto, roadmap, design, spec, instruções para agente
 src/
   app/                # Router e providers
   components/         # UI e componentes compartilhados
-  features/           # Módulos por domínio funcional
   domain/             # Regras de negócio puras (sem React/Supabase)
-  lib/                # Infra, validação, utilitários
+  features/           # Módulos por domínio funcional
+  lib/                # Auth, Supabase, validação, utilitários
   styles/             # Estilos globais/tokens
+supabase/
+  migrations/         # Migrações SQL versionadas
+  seed.sql            # Seed local (dev only)
 test/                 # Setup de testes
-supabase/             # Migrações e seed (local-first)
 ```
 
 ## Documentação
@@ -74,3 +87,4 @@ supabase/             # Migrações e seed (local-first)
 
 - Planos gratuitos de Supabase/hospedagem têm limites e podem mudar. Verifique condições antes de deploy.
 - Não tratar plano gratuito como backup. Estratégia de exportação/recuperação será documentada antes da publicação.
+- `service_role` e segredos nunca vão para o frontend. `.env` é ignorado pelo git.

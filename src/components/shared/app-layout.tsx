@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from "react-router";
+import { useAuth } from "@/lib/auth/auth-context";
 import { cn } from "@/lib/utils/cn";
 
 const navItems = [
@@ -10,6 +11,8 @@ const navItems = [
 ] as const;
 
 export function AppLayout() {
+  const { profile, signOut } = useAuth();
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <a
@@ -20,10 +23,22 @@ export function AppLayout() {
       </a>
 
       <header className="border-b bg-surface">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-4">
           <div>
             <p className="text-sm font-medium text-brand">Futebas</p>
             <p className="text-sm text-muted">Gestão simples. Times justos.</p>
+          </div>
+          <div className="flex items-center gap-3">
+            {profile ? (
+              <span className="hidden text-sm text-muted sm:inline">{profile.display_name}</span>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              className="rounded-md border px-3 py-2 text-sm font-medium text-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+            >
+              Sair
+            </button>
           </div>
         </div>
       </header>

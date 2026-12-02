@@ -1,5 +1,7 @@
 import { createBrowserRouter, RouterProvider } from "react-router";
 import { AppLayout } from "@/components/shared/app-layout";
+import { AdminGuard } from "@/components/shared/admin-guard";
+import { LoginPage } from "@/features/auth/login-page";
 import { DashboardPage } from "@/features/dashboard/dashboard-page";
 import { FinancePage } from "@/features/finance/finance-page";
 import { MorePage } from "@/features/more/more-page";
@@ -10,18 +12,24 @@ import { SettingsPage } from "@/features/settings/settings-page";
 import { StatisticsPage } from "@/features/statistics/statistics-page";
 
 const router = createBrowserRouter([
+  { path: "/login", element: <LoginPage /> },
+  { path: "/publico", element: <PublicPage /> },
   {
-    path: "/",
-    element: <AppLayout />,
+    element: <AdminGuard />,
     children: [
-      { index: true, element: <DashboardPage /> },
-      { path: "rodada", element: <RoundsPage /> },
-      { path: "jogadores", element: <PlayersPage /> },
-      { path: "estatisticas", element: <StatisticsPage /> },
-      { path: "mais", element: <MorePage /> },
-      { path: "financeiro", element: <FinancePage /> },
-      { path: "configuracoes", element: <SettingsPage /> },
-      { path: "publico", element: <PublicPage /> },
+      {
+        path: "/",
+        element: <AppLayout />,
+        children: [
+          { index: true, element: <DashboardPage /> },
+          { path: "rodada", element: <RoundsPage /> },
+          { path: "jogadores", element: <PlayersPage /> },
+          { path: "estatisticas", element: <StatisticsPage /> },
+          { path: "mais", element: <MorePage /> },
+          { path: "financeiro", element: <FinancePage /> },
+          { path: "configuracoes", element: <SettingsPage /> },
+        ],
+      },
     ],
   },
 ]);
