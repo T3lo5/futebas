@@ -23,6 +23,24 @@ export type Database = {
   };
   public: {
     Tables: {
+      app_settings: {
+        Row: {
+          default_monthly_fee: number;
+          id: number;
+          updated_at: string;
+        };
+        Insert: {
+          default_monthly_fee?: number;
+          id?: number;
+          updated_at?: string;
+        };
+        Update: {
+          default_monthly_fee?: number;
+          id?: number;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       attendance: {
         Row: {
           created_at: string;
@@ -61,6 +79,57 @@ export type Database = {
             columns: ["round_id"];
             isOneToOne: false;
             referencedRelation: "rounds";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      fee_ledger_entries: {
+        Row: {
+          amount: number;
+          created_at: string;
+          id: string;
+          kind: Database["public"]["Enums"]["fee_ledger_kind"];
+          method: Database["public"]["Enums"]["payment_method"] | null;
+          monthly_fee_id: string;
+          notes: string | null;
+          paid_at: string | null;
+          player_id: string;
+        };
+        Insert: {
+          amount: number;
+          created_at?: string;
+          id?: string;
+          kind: Database["public"]["Enums"]["fee_ledger_kind"];
+          method?: Database["public"]["Enums"]["payment_method"] | null;
+          monthly_fee_id: string;
+          notes?: string | null;
+          paid_at?: string | null;
+          player_id: string;
+        };
+        Update: {
+          amount?: number;
+          created_at?: string;
+          id?: string;
+          kind?: Database["public"]["Enums"]["fee_ledger_kind"];
+          method?: Database["public"]["Enums"]["payment_method"] | null;
+          monthly_fee_id?: string;
+          notes?: string | null;
+          paid_at?: string | null;
+          player_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "fee_ledger_entries_monthly_fee_id_fkey";
+            columns: ["monthly_fee_id"];
+            isOneToOne: false;
+            referencedRelation: "monthly_fees";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "fee_ledger_entries_player_id_fkey";
+            columns: ["player_id"];
+            isOneToOne: false;
+            referencedRelation: "players";
             referencedColumns: ["id"];
           },
         ];
@@ -210,6 +279,44 @@ export type Database = {
             columns: ["round_id"];
             isOneToOne: false;
             referencedRelation: "rounds";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      monthly_fees: {
+        Row: {
+          amount: number;
+          competence: string;
+          created_at: string;
+          id: string;
+          notes: string | null;
+          player_id: string;
+          updated_at: string;
+        };
+        Insert: {
+          amount: number;
+          competence: string;
+          created_at?: string;
+          id?: string;
+          notes?: string | null;
+          player_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          amount?: number;
+          competence?: string;
+          created_at?: string;
+          id?: string;
+          notes?: string | null;
+          player_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "monthly_fees_player_id_fkey";
+            columns: ["player_id"];
+            isOneToOne: false;
+            referencedRelation: "players";
             referencedColumns: ["id"];
           },
         ];
@@ -535,8 +642,10 @@ export type Database = {
     Enums: {
       app_role: "admin";
       attendance_status: "pending" | "confirmed" | "absent";
+      fee_ledger_kind: "payment" | "waiver" | "refund" | "adjustment_credit" | "adjustment_debit";
       goal_type: "regular" | "own_goal" | "penalty";
       match_status: "scheduled" | "in_progress" | "finished" | "cancelled";
+      payment_method: "pix" | "cash" | "transfer" | "card" | "other";
       player_position: "goleiro" | "zagueiro" | "lateral" | "meia" | "atacante";
       round_status: "draft" | "attendance_closed" | "draw_confirmed" | "completed";
     };
@@ -655,8 +764,10 @@ export const Constants = {
     Enums: {
       app_role: ["admin"],
       attendance_status: ["pending", "confirmed", "absent"],
+      fee_ledger_kind: ["payment", "waiver", "refund", "adjustment_credit", "adjustment_debit"],
       goal_type: ["regular", "own_goal", "penalty"],
       match_status: ["scheduled", "in_progress", "finished", "cancelled"],
+      payment_method: ["pix", "cash", "transfer", "card", "other"],
       player_position: ["goleiro", "zagueiro", "lateral", "meia", "atacante"],
       round_status: ["draft", "attendance_closed", "draw_confirmed", "completed"],
     },
