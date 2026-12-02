@@ -13,7 +13,12 @@ let cachedEnv: AppEnv | null = null;
 export function getEnv(): AppEnv {
   if (cachedEnv) return cachedEnv;
 
-  const parsed = envSchema.safeParse(import.meta.env);
+  const raw = import.meta.env as Record<string, unknown>;
+  const parsed = envSchema.safeParse({
+    ...raw,
+    VITE_SUPABASE_ANON_KEY:
+      raw.VITE_SUPABASE_ANON_KEY ?? raw.VITE_SUPABASE_PUBLISHABLE_KEY,
+  });
   if (!parsed.success) {
     const issues = parsed.error.issues
       .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
