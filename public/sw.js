@@ -1,5 +1,7 @@
-const CACHE = "futebas-shell-v1";
-const SHELL = ["/", "/index.html", "/favicon.svg", "/icons.svg", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon-maskable-512.png"];
+const CACHE = "futebas-shell-v2";
+const BASE = new URL(self.registration.scope).pathname.replace(/\/$/, "");
+const p = (s) => `${BASE}${s}`;
+const SHELL = [p("/"), p("/index.html"), p("/favicon.svg"), p("/icons.svg"), p("/manifest.webmanifest"), p("/icons/icon-192.png"), p("/icons/icon-512.png"), p("/icons/icon-maskable-512.png")];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -16,10 +18,10 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith("/api") || url.pathname.startsWith("/supabase")) return;
+  if (url.pathname.startsWith(`${BASE}/api`) || url.pathname.startsWith(`${BASE}/supabase`)) return;
 
   if (req.mode === "navigate") {
-    event.respondWith(fetch(req).catch(() => caches.match("/index.html")));
+    event.respondWith(fetch(req).catch(() => caches.match(p("/index.html"))));
     return;
   }
   event.respondWith(

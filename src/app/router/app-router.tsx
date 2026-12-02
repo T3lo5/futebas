@@ -13,30 +13,33 @@ import { SettingsPage } from "@/features/settings/settings-page";
 import { StatisticsPage } from "@/features/statistics/statistics-page";
 import { HistoryPage } from "@/features/history/history-page";
 
-const router = createBrowserRouter([
-  { path: "/login", element: <LoginPage /> },
-  { path: "/publico", element: <PublicPage /> },
-  {
-    element: <AdminGuard />,
-    children: [
-      {
-        path: "/",
-        element: <AppLayout />,
-        children: [
-          { index: true, element: <DashboardPage /> },
-          { path: "rodada", element: <RoundsPage /> },
-          { path: "rodada/:roundId", element: <RoundDetailPage /> },
-          { path: "jogadores", element: <PlayersPage /> },
-          { path: "estatisticas", element: <StatisticsPage /> },
-          { path: "historico", element: <HistoryPage /> },
-          { path: "mais", element: <MorePage /> },
-          { path: "financeiro", element: <FinancePage /> },
-          { path: "configuracoes", element: <SettingsPage /> },
-        ],
-      },
-    ],
-  },
-]);
+const router = createBrowserRouter(
+  [
+    { path: "/login", element: <LoginPage /> },
+    { path: "/publico", element: <PublicPage /> },
+    {
+      element: <AdminGuard />,
+      children: [
+        {
+          path: "/",
+          element: <AppLayout />,
+          children: [
+            { index: true, element: <DashboardPage /> },
+            { path: "rodada", element: <RoundsPage /> },
+            { path: "rodada/:roundId", element: <RoundDetailPage /> },
+            { path: "jogadores", element: <PlayersPage /> },
+            { path: "estatisticas", element: <StatisticsPage /> },
+            { path: "historico", element: <HistoryPage /> },
+            { path: "mais", element: <MorePage /> },
+            { path: "financeiro", element: <FinancePage /> },
+            { path: "configuracoes", element: <SettingsPage /> },
+          ],
+        },
+      ],
+    },
+  ],
+  { basename: import.meta.env.BASE_URL },
+);
 
 export function AppRouter() {
   return <RouterProvider router={router} />;
