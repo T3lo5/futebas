@@ -8,6 +8,7 @@ import { MorePage } from "@/features/more/more-page";
 import { PlayersPage } from "@/features/players/players-page";
 import { PublicPage } from "@/features/public/public-page";
 import { RoundsPage } from "@/features/rounds/rounds-page";
+import { RoundDetailPage } from "@/features/rounds/round-detail-page";
 import { SettingsPage } from "@/features/settings/settings-page";
 import { StatisticsPage } from "@/features/statistics/statistics-page";
 
@@ -23,6 +24,7 @@ const router = createBrowserRouter([
         children: [
           { index: true, element: <DashboardPage /> },
           { path: "rodada", element: <RoundsPage /> },
+          { path: "rodada/:roundId", element: <RoundDetailPage /> },
           { path: "jogadores", element: <PlayersPage /> },
           { path: "estatisticas", element: <StatisticsPage /> },
           { path: "mais", element: <MorePage /> },

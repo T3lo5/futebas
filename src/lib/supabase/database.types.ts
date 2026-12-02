@@ -23,6 +23,48 @@ export type Database = {
   };
   public: {
     Tables: {
+      attendance: {
+        Row: {
+          created_at: string;
+          id: string;
+          player_id: string;
+          round_id: string;
+          status: Database["public"]["Enums"]["attendance_status"];
+          updated_at: string;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          player_id: string;
+          round_id: string;
+          status?: Database["public"]["Enums"]["attendance_status"];
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          player_id?: string;
+          round_id?: string;
+          status?: Database["public"]["Enums"]["attendance_status"];
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "attendance_player_id_fkey";
+            columns: ["player_id"];
+            isOneToOne: false;
+            referencedRelation: "players";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "attendance_round_id_fkey";
+            columns: ["round_id"];
+            isOneToOne: false;
+            referencedRelation: "rounds";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       player_secondary_positions: {
         Row: {
           created_at: string;
@@ -118,6 +160,131 @@ export type Database = {
         };
         Relationships: [];
       };
+      round_draw_assignments: {
+        Row: {
+          created_at: string;
+          draw_id: string;
+          id: string;
+          is_reserve: boolean;
+          player_id: string;
+          team_index: number;
+        };
+        Insert: {
+          created_at?: string;
+          draw_id: string;
+          id?: string;
+          is_reserve?: boolean;
+          player_id: string;
+          team_index: number;
+        };
+        Update: {
+          created_at?: string;
+          draw_id?: string;
+          id?: string;
+          is_reserve?: boolean;
+          player_id?: string;
+          team_index?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "round_draw_assignments_draw_id_fkey";
+            columns: ["draw_id"];
+            isOneToOne: false;
+            referencedRelation: "round_draws";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "round_draw_assignments_player_id_fkey";
+            columns: ["player_id"];
+            isOneToOne: false;
+            referencedRelation: "players";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      round_draws: {
+        Row: {
+          algorithm_version: string;
+          confirmed_at: string | null;
+          created_at: string;
+          id: string;
+          is_official: boolean;
+          metrics: NonNullable<Json>;
+          params: NonNullable<Json>;
+          round_id: string;
+          seed: string;
+          version: number;
+          warnings: NonNullable<Json>;
+        };
+        Insert: {
+          algorithm_version: string;
+          confirmed_at?: string | null;
+          created_at?: string;
+          id?: string;
+          is_official?: boolean;
+          metrics?: NonNullable<Json>;
+          params?: NonNullable<Json>;
+          round_id: string;
+          seed: string;
+          version: number;
+          warnings?: NonNullable<Json>;
+        };
+        Update: {
+          algorithm_version?: string;
+          confirmed_at?: string | null;
+          created_at?: string;
+          id?: string;
+          is_official?: boolean;
+          metrics?: NonNullable<Json>;
+          params?: NonNullable<Json>;
+          round_id?: string;
+          seed?: string;
+          version?: number;
+          warnings?: NonNullable<Json>;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "round_draws_round_id_fkey";
+            columns: ["round_id"];
+            isOneToOne: false;
+            referencedRelation: "rounds";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      rounds: {
+        Row: {
+          created_at: string;
+          id: string;
+          notes: string | null;
+          players_per_team: number;
+          round_date: string;
+          status: Database["public"]["Enums"]["round_status"];
+          team_count: number;
+          updated_at: string;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          notes?: string | null;
+          players_per_team?: number;
+          round_date: string;
+          status?: Database["public"]["Enums"]["round_status"];
+          team_count?: number;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          notes?: string | null;
+          players_per_team?: number;
+          round_date?: string;
+          status?: Database["public"]["Enums"]["round_status"];
+          team_count?: number;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -127,7 +294,9 @@ export type Database = {
     };
     Enums: {
       app_role: "admin";
+      attendance_status: "pending" | "confirmed" | "absent";
       player_position: "goleiro" | "zagueiro" | "lateral" | "meia" | "atacante";
+      round_status: "draft" | "attendance_closed" | "draw_confirmed" | "completed";
     };
     CompositeTypes: {
       [_ in never]: never;
@@ -243,7 +412,9 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["admin"],
+      attendance_status: ["pending", "confirmed", "absent"],
       player_position: ["goleiro", "zagueiro", "lateral", "meia", "atacante"],
+      round_status: ["draft", "attendance_closed", "draw_confirmed", "completed"],
     },
   },
 } as const;
