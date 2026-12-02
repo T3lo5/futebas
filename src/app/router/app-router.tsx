@@ -11,6 +11,7 @@ import { RoundsPage } from "@/features/rounds/rounds-page";
 import { RoundDetailPage } from "@/features/rounds/round-detail-page";
 import { SettingsPage } from "@/features/settings/settings-page";
 import { StatisticsPage } from "@/features/statistics/statistics-page";
+import { HistoryPage } from "@/features/history/history-page";
 
 const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
@@ -27,6 +28,7 @@ const router = createBrowserRouter([
           { path: "rodada/:roundId", element: <RoundDetailPage /> },
           { path: "jogadores", element: <PlayersPage /> },
           { path: "estatisticas", element: <StatisticsPage /> },
+          { path: "historico", element: <HistoryPage /> },
           { path: "mais", element: <MorePage /> },
           { path: "financeiro", element: <FinancePage /> },
           { path: "configuracoes", element: <SettingsPage /> },

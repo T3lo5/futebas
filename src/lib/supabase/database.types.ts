@@ -65,6 +65,155 @@ export type Database = {
           },
         ];
       };
+      goals: {
+        Row: {
+          created_at: string;
+          goal_type: Database["public"]["Enums"]["goal_type"];
+          id: string;
+          match_id: string;
+          minute: number | null;
+          player_id: string;
+          round_id: string;
+          team_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          goal_type?: Database["public"]["Enums"]["goal_type"];
+          id?: string;
+          match_id: string;
+          minute?: number | null;
+          player_id: string;
+          round_id: string;
+          team_id: string;
+        };
+        Update: {
+          created_at?: string;
+          goal_type?: Database["public"]["Enums"]["goal_type"];
+          id?: string;
+          match_id?: string;
+          minute?: number | null;
+          player_id?: string;
+          round_id?: string;
+          team_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "goals_match_id_fkey";
+            columns: ["match_id"];
+            isOneToOne: false;
+            referencedRelation: "matches";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "goals_player_id_fkey";
+            columns: ["player_id"];
+            isOneToOne: false;
+            referencedRelation: "players";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "goals_round_id_fkey";
+            columns: ["round_id"];
+            isOneToOne: false;
+            referencedRelation: "rounds";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "goals_team_id_fkey";
+            columns: ["team_id"];
+            isOneToOne: false;
+            referencedRelation: "teams";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      match_teams: {
+        Row: {
+          created_at: string;
+          id: string;
+          match_id: string;
+          round_id: string;
+          team_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          match_id: string;
+          round_id: string;
+          team_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          match_id?: string;
+          round_id?: string;
+          team_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "match_teams_match_id_fkey";
+            columns: ["match_id"];
+            isOneToOne: false;
+            referencedRelation: "matches";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "match_teams_round_id_fkey";
+            columns: ["round_id"];
+            isOneToOne: false;
+            referencedRelation: "rounds";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "match_teams_team_id_fkey";
+            columns: ["team_id"];
+            isOneToOne: false;
+            referencedRelation: "teams";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      matches: {
+        Row: {
+          created_at: string;
+          ended_at: string | null;
+          id: string;
+          notes: string | null;
+          round_id: string;
+          started_at: string | null;
+          status: Database["public"]["Enums"]["match_status"];
+          updated_at: string;
+        };
+        Insert: {
+          created_at?: string;
+          ended_at?: string | null;
+          id?: string;
+          notes?: string | null;
+          round_id: string;
+          started_at?: string | null;
+          status?: Database["public"]["Enums"]["match_status"];
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          ended_at?: string | null;
+          id?: string;
+          notes?: string | null;
+          round_id?: string;
+          started_at?: string | null;
+          status?: Database["public"]["Enums"]["match_status"];
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "matches_round_id_fkey";
+            columns: ["round_id"];
+            isOneToOne: false;
+            referencedRelation: "rounds";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       player_secondary_positions: {
         Row: {
           created_at: string;
@@ -285,6 +434,97 @@ export type Database = {
         };
         Relationships: [];
       };
+      team_players: {
+        Row: {
+          created_at: string;
+          id: string;
+          player_id: string;
+          round_id: string;
+          team_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          player_id: string;
+          round_id: string;
+          team_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          player_id?: string;
+          round_id?: string;
+          team_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "team_players_player_id_fkey";
+            columns: ["player_id"];
+            isOneToOne: false;
+            referencedRelation: "players";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "team_players_round_id_fkey";
+            columns: ["round_id"];
+            isOneToOne: false;
+            referencedRelation: "rounds";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "team_players_team_id_fkey";
+            columns: ["team_id"];
+            isOneToOne: false;
+            referencedRelation: "teams";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      teams: {
+        Row: {
+          created_at: string;
+          draw_id: string;
+          id: string;
+          name: string;
+          round_id: string;
+          team_index: number;
+          updated_at: string;
+        };
+        Insert: {
+          created_at?: string;
+          draw_id: string;
+          id?: string;
+          name: string;
+          round_id: string;
+          team_index: number;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          draw_id?: string;
+          id?: string;
+          name?: string;
+          round_id?: string;
+          team_index?: number;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "teams_draw_id_fkey";
+            columns: ["draw_id"];
+            isOneToOne: false;
+            referencedRelation: "round_draws";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "teams_round_id_fkey";
+            columns: ["round_id"];
+            isOneToOne: false;
+            referencedRelation: "rounds";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -295,6 +535,8 @@ export type Database = {
     Enums: {
       app_role: "admin";
       attendance_status: "pending" | "confirmed" | "absent";
+      goal_type: "regular" | "own_goal" | "penalty";
+      match_status: "scheduled" | "in_progress" | "finished" | "cancelled";
       player_position: "goleiro" | "zagueiro" | "lateral" | "meia" | "atacante";
       round_status: "draft" | "attendance_closed" | "draw_confirmed" | "completed";
     };
@@ -413,6 +655,8 @@ export const Constants = {
     Enums: {
       app_role: ["admin"],
       attendance_status: ["pending", "confirmed", "absent"],
+      goal_type: ["regular", "own_goal", "penalty"],
+      match_status: ["scheduled", "in_progress", "finished", "cancelled"],
       player_position: ["goleiro", "zagueiro", "lateral", "meia", "atacante"],
       round_status: ["draft", "attendance_closed", "draw_confirmed", "completed"],
     },

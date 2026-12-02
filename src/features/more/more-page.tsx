@@ -2,6 +2,11 @@ import { Link } from "react-router";
 
 const items = [
   {
+    to: "/historico",
+    title: "Histórico",
+    description: "Rodadas e partidas anteriores, com resultados.",
+  },
+  {
     to: "/financeiro",
     title: "Financeiro",
     description: "Mensalidades e pagamentos. Área administrativa privada.",

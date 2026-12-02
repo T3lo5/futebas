@@ -130,6 +130,30 @@ export async function saveDrawResult(
 export async function confirmDraw(roundId: string, drawId: string): Promise<void> {
   const supabase = getSupabaseClient();
 
+  // Block if matches already exist (teams would become inconsistent)
+  const { count: matchCount, error: matchErr } = await supabase
+    .from("matches")
+    .select("id", { count: "exact", head: true })
+    .eq("round_id", roundId);
+  if (matchErr) throw new Error(matchErr.message);
+  if ((matchCount ?? 0) > 0) {
+    throw new Error(
+      "Não é possível alterar a formação oficial: já existem partidas registradas nesta rodada.",
+    );
+  }
+
+  // Fetch draw assignments
+  const { data: assignments, error: asgErr } = await supabase
+    .from("round_draw_assignments")
+    .select("player_id, team_index, is_reserve")
+    .eq("draw_id", drawId);
+  if (asgErr) throw new Error(asgErr.message);
+
+  const teamAssignments = (assignments ?? []).filter((a) => !a.is_reserve);
+  const teamIndexes = Array.from(new Set(teamAssignments.map((a) => a.team_index))).sort(
+    (a, b) => a - b,
+  );
+
   // Unset any previous official draw for this round
   const { error: unsetErr } = await supabase
     .from("round_draws")
@@ -144,6 +168,52 @@ export async function confirmDraw(roundId: string, drawId: string): Promise<void
     .eq("id", drawId)
     .eq("round_id", roundId);
   if (error) throw new Error(error.message);
+
+  // Replace materialized teams for the round
+  const { error: delPlayersErr } = await supabase
+    .from("team_players")
+    .delete()
+    .eq("round_id", roundId);
+  if (delPlayersErr) throw new Error(delPlayersErr.message);
+
+  const { error: delTeamsErr } = await supabase.from("teams").delete().eq("round_id", roundId);
+  if (delTeamsErr) throw new Error(delTeamsErr.message);
+
+  if (teamIndexes.length > 0) {
+    const teamRows = teamIndexes.map((idx) => ({
+      round_id: roundId,
+      draw_id: drawId,
+      team_index: idx,
+      name: `Time ${idx + 1}`,
+    }));
+    const { data: insertedTeams, error: teamInsErr } = await supabase
+      .from("teams")
+      .insert(teamRows)
+      .select("id, team_index");
+    if (teamInsErr) throw new Error(teamInsErr.message);
+
+    const teamIdByIndex = new Map<number, string>();
+    for (const t of insertedTeams ?? []) {
+      teamIdByIndex.set(t.team_index as number, t.id as string);
+    }
+
+    const playerRows = teamAssignments
+      .map((a) => {
+        const teamId = teamIdByIndex.get(a.team_index as number);
+        if (!teamId) return null;
+        return {
+          team_id: teamId,
+          round_id: roundId,
+          player_id: a.player_id as string,
+        };
+      })
+      .filter((r): r is { team_id: string; round_id: string; player_id: string } => r !== null);
+
+    if (playerRows.length > 0) {
+      const { error: tpErr } = await supabase.from("team_players").insert(playerRows);
+      if (tpErr) throw new Error(tpErr.message);
+    }
+  }
 
   const { error: roundErr } = await supabase
     .from("rounds")

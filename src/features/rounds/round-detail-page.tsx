@@ -5,6 +5,7 @@ import { ATTENDANCE_STATUS_LABELS, type AttendanceStatus } from "@/domain/rounds
 import { PLAYER_POSITION_LABELS } from "@/domain/players/types";
 import { usePlayers } from "@/features/players/use-players";
 import { DrawPanel } from "@/features/draw/draw-panel";
+import { MatchesPanel } from "@/features/matches/matches-panel";
 import {
   useAttendance,
   useBulkUpsertAttendance,
@@ -282,6 +283,7 @@ export function RoundDetailPage() {
       )}
 
       <DrawPanel round={round} players={players ?? []} attendance={attendance ?? []} />
+      <MatchesPanel roundId={round.id} players={players ?? []} />
     </section>
   );
 }
